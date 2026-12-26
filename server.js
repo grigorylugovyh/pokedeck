@@ -12,7 +12,7 @@ const PHOTOS_DIR = path.join(DATA_DIR, "photos");
 const RECORDS_FILE = path.join(DATA_DIR, "collection.json");
 const PUBLIC_DIR = path.join(ROOT, "public");
 
-const PORT = Number(process.env.PORT) || 3847;
+const PORT = Number(process.env.PORT) || 3848;
 const HOST = process.env.HOST || "0.0.0.0";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 50;
