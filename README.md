@@ -1,6 +1,6 @@
 # pokedeck
 
-Personal Pokémon TCG collection. The interface is in English, with no accounts.
+Personal Pokémon TCG collection. The interface language can be Russian, English, or Chinese, and the choice is remembered. There are no accounts.
 
 When you upload a photo, the app reads the card and fills fields from the CardDex catalog (`zh-cn`). Price is optional and does not block saving a card. You can look it up separately from the public PriceCharting page for the Chinese printing.
 
@@ -37,9 +37,9 @@ These files stay on disk after a restart. The `data/` folder is not committed to
 - Upload one or more photos
 - If a newly identified card is already in the collection, increase its quantity instead of adding a second record. Match on the same catalog id, or the same set code and collector number when both are known. Do not merge an uncertain upload
 - Identify the card automatically and save the English name, Chinese name, set code, number, and other CardDex fields
-- Show the English card name. If CardDex has no English set name, keep the original set name
+- Show the card name in the selected language when a translation exists. If CardDex has no translated set name, keep the original set name
 - Save game parameters from CardCorpus: HP, type, stage, attacks, abilities, weakness, resistance, retreat cost, and evolution, when the source has them
-- Show English card text and keep the original Chinese text underneath. Prefer matching CardDex English twin text for the same attack or ability; otherwise translate to English
+- Show card text, attacks, abilities, trainer text, and evolves-from names in the selected language, and keep the original Chinese text underneath. Prefer matching CardDex English twin text for the same attack or ability; otherwise translate. Russian Pokémon names use the established Russian species names when those names are known
 - Look up the current price of an identified card and show price, currency, source, and date only after a successful lookup
 - Show the catalog image and keep the owner's uploaded photo
 - If a match is uncertain, keep the card in the collection and let you confirm or correct it

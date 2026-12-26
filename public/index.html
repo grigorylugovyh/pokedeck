@@ -9,25 +9,35 @@
   <body>
     <header class="page-header">
       <div>
-        <p class="eyebrow">Personal collection</p>
+        <p class="eyebrow" data-i18n="eyebrow">Personal collection</p>
         <h1>Pokémon TCG</h1>
-        <p class="lead">Upload card photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.</p>
+        <p class="lead" data-i18n="lead">Upload card photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.</p>
       </div>
-      <p id="count" class="count">0 cards</p>
+      <div class="header-tools">
+        <label class="language-control">
+          <span data-i18n="language">Language</span>
+          <select id="language-select" aria-label="Language">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </label>
+        <p id="count" class="count">0 cards</p>
+      </div>
     </header>
 
     <main>
       <section class="upload-panel" aria-labelledby="upload-title">
-        <h2 id="upload-title">Upload photos</h2>
-        <p>You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.</p>
+        <h2 id="upload-title" data-i18n="uploadTitle">Upload photos</h2>
+        <p data-i18n="uploadHelp">You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.</p>
         <form id="upload-form">
           <label class="dropzone" id="dropzone">
             <input id="photo-input" name="photos" type="file" accept="image/*" multiple />
-            <span class="dropzone-title">Choose photos</span>
-            <span class="dropzone-hint">JPEG, PNG, WebP, GIF, or HEIC · up to 50 files at a time</span>
+            <span class="dropzone-title" data-i18n="choosePhotos">Choose photos</span>
+            <span class="dropzone-hint" data-i18n="photoHint">JPEG, PNG, WebP, GIF, or HEIC · up to 50 files at a time</span>
           </label>
           <div class="upload-actions">
-            <button type="submit" id="upload-button">Save to collection</button>
+            <button type="submit" id="upload-button" data-i18n="saveCollection">Save to collection</button>
             <p id="upload-status" class="status" role="status"></p>
           </div>
         </form>
@@ -35,10 +45,10 @@
 
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-head">
-          <h2 id="catalog-title">Catalog</h2>
+          <h2 id="catalog-title" data-i18n="catalog">Catalog</h2>
           <p id="catalog-status" class="status" role="status"></p>
         </div>
-        <p id="empty-state" class="empty">No cards yet. Upload photos to start the catalog.</p>
+        <p id="empty-state" class="empty" data-i18n="empty">No cards yet. Upload photos to start the catalog.</p>
         <div id="card-grid" class="card-grid"></div>
       </section>
     </main>
@@ -48,63 +58,63 @@
         <img class="card-photo" alt="" />
         <div class="owner-photo-wrap">
           <img class="owner-photo" alt="" />
-          <span>Your photo</span>
+          <span data-i18n="yourPhoto">Your photo</span>
         </div>
         <form class="card-fields">
           <p class="match-status"></p>
           <label>
-            Name
+            <span data-i18n="name">Name</span>
             <input name="name" type="text" maxlength="200" autocomplete="off" />
           </label>
           <p class="chinese-name" hidden></p>
           <label>
-            Set code
+            <span data-i18n="setCode">Set code</span>
             <input name="setCode" type="text" maxlength="40" autocomplete="off" />
           </label>
           <label>
-            Collector number
+            <span data-i18n="collectorNumber">Collector number</span>
             <input name="collectorNumber" type="text" maxlength="40" autocomplete="off" />
           </label>
           <label>
-            Quantity
+            <span data-i18n="quantity">Quantity</span>
             <input name="quantity" type="number" min="1" max="9999" step="1" />
           </label>
           <dl class="card-meta">
-            <div><dt>Set</dt><dd data-field="setName"></dd></div>
-            <div class="chinese-set" hidden><dt>Chinese set name</dt><dd data-field="setNameZh"></dd></div>
+            <div><dt data-i18n="set">Set</dt><dd data-field="setName"></dd></div>
+            <div class="chinese-set" hidden><dt data-i18n="chineseSet">Chinese set name</dt><dd data-field="setNameZh"></dd></div>
             <div><dt>HP</dt><dd data-field="hp"></dd></div>
-            <div><dt>Type</dt><dd data-field="types"></dd></div>
-            <div><dt>Stage</dt><dd data-field="stage"></dd></div>
-            <div><dt>Subtype</dt><dd data-field="subtype"></dd></div>
-            <div><dt>Evolves from</dt><dd data-field="evolvesFrom"></dd></div>
-            <div><dt>Weakness</dt><dd data-field="weakness"></dd></div>
-            <div><dt>Resistance</dt><dd data-field="resistance"></dd></div>
-            <div><dt>Retreat</dt><dd data-field="retreatCost"></dd></div>
-            <div><dt>Rarity</dt><dd data-field="rarity"></dd></div>
-            <div><dt>Artist</dt><dd data-field="artist"></dd></div>
-            <div><dt>Regulation mark</dt><dd data-field="regulationMark"></dd></div>
-            <div hidden><dt>Price</dt><dd data-field="price"></dd></div>
-            <div hidden><dt>Currency</dt><dd data-field="priceCurrency"></dd></div>
-            <div hidden><dt>Price source</dt><dd data-field="priceSource"></dd></div>
-            <div hidden><dt>Price date</dt><dd data-field="priceDate"></dd></div>
+            <div><dt data-i18n="type">Type</dt><dd data-field="types"></dd></div>
+            <div><dt data-i18n="stage">Stage</dt><dd data-field="stage"></dd></div>
+            <div><dt data-i18n="subtype">Subtype</dt><dd data-field="subtype"></dd></div>
+            <div><dt data-i18n="evolvesFrom">Evolves from</dt><dd data-field="evolvesFrom"></dd></div>
+            <div><dt data-i18n="weakness">Weakness</dt><dd data-field="weakness"></dd></div>
+            <div><dt data-i18n="resistance">Resistance</dt><dd data-field="resistance"></dd></div>
+            <div><dt data-i18n="retreat">Retreat</dt><dd data-field="retreatCost"></dd></div>
+            <div><dt data-i18n="rarity">Rarity</dt><dd data-field="rarity"></dd></div>
+            <div><dt data-i18n="artist">Artist</dt><dd data-field="artist"></dd></div>
+            <div><dt data-i18n="regulationMark">Regulation mark</dt><dd data-field="regulationMark"></dd></div>
+            <div hidden><dt data-i18n="price">Price</dt><dd data-field="price"></dd></div>
+            <div hidden><dt data-i18n="currency">Currency</dt><dd data-field="priceCurrency"></dd></div>
+            <div hidden><dt data-i18n="priceSource">Price source</dt><dd data-field="priceSource"></dd></div>
+            <div hidden><dt data-i18n="priceDate">Price date</dt><dd data-field="priceDate"></dd></div>
           </dl>
           <div class="card-actions price-actions" hidden>
-            <button type="button" class="lookup-price">Look up price</button>
+            <button type="button" class="lookup-price" data-i18n="lookupPrice">Look up price</button>
           </div>
           <div class="game-text" data-game="abilities" hidden></div>
           <div class="game-text" data-game="attacks" hidden></div>
           <div class="game-text" data-game="rules" hidden></div>
           <div class="candidates" hidden></div>
           <div class="card-actions">
-            <button type="submit">Save</button>
-            <button type="button" class="danger delete-card">Delete</button>
+            <button type="submit" data-i18n="save">Save</button>
+            <button type="button" class="danger delete-card" data-i18n="delete">Delete</button>
             <span class="card-status status"></span>
           </div>
           <div class="delete-confirm" hidden>
-            <p>Delete this card and its photo from the collection?</p>
+            <p data-i18n="deleteConfirm">Delete this card and its photo from the collection?</p>
             <div class="card-actions">
-              <button type="button" class="danger confirm-delete">Yes, delete</button>
-              <button type="button" class="cancel-delete">Cancel</button>
+              <button type="button" class="danger confirm-delete" data-i18n="yesDelete">Yes, delete</button>
+              <button type="button" class="cancel-delete" data-i18n="cancel">Cancel</button>
             </div>
           </div>
         </form>

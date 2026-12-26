@@ -67,6 +67,30 @@ h1 {
   max-width: 42rem;
 }
 
+.header-tools {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.language-control {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.language-control select {
+  min-width: 8.5rem;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
 .count {
   margin: 0;
   padding: 8px 12px;
@@ -226,7 +250,7 @@ button.cancel-delete {
 .chinese-name {
   margin: -4px 0 0;
   color: var(--muted);
-  font-size: 0.84rem;
+  font-size: 0.74rem;
 }
 
 .chinese-name[hidden],

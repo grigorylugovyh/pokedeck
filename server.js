@@ -160,6 +160,7 @@ function publicCard(card) {
     name: card.nameEn || card.name || "",
     nameZh: card.nameZh || (card.nameEn && card.name && card.name !== card.nameEn ? card.name : ""),
     nameEn: card.nameEn || "",
+    nameRu: card.nameRu || "",
     setCode: card.setCode || "",
     setName: card.setNameEn || card.setNameZh || card.setName || "",
     setNameZh: card.setNameZh || card.setName || "",
@@ -177,6 +178,7 @@ function publicCard(card) {
     subtype: card.subtype || "",
     evolvesFrom: card.evolvesFrom || "",
     evolvesFromEn: card.evolvesFromEn || "",
+    evolvesFromRu: card.evolvesFromRu || "",
     weakness: card.weakness || "",
     resistance: card.resistance || "",
     retreatCost: card.retreatCost || "",
@@ -184,8 +186,10 @@ function publicCard(card) {
     abilities: Array.isArray(card.abilities) ? card.abilities : [],
     rulesText: card.rulesText || "",
     rulesTextEn: card.rulesTextEn || "",
+    rulesTextRu: card.rulesTextRu || "",
     translationSource: card.translationSource || "",
     translationMachine: Boolean(card.translationMachine),
+    translationMachineRu: Boolean(card.translationMachineRu),
     translationVersion: Number(card.translationVersion) || 0,
     translationFailed: Array.isArray(card.translationFailed) ? card.translationFailed : [],
     paramsSource: card.paramsSource || "",
@@ -334,6 +338,7 @@ function emptyCardFields() {
     name: "",
     nameZh: "",
     nameEn: "",
+    nameRu: "",
     setCode: "",
     setName: "",
     setNameZh: "",
@@ -351,6 +356,7 @@ function emptyCardFields() {
     subtype: "",
     evolvesFrom: "",
     evolvesFromEn: "",
+    evolvesFromRu: "",
     weakness: "",
     resistance: "",
     retreatCost: "",
@@ -358,8 +364,10 @@ function emptyCardFields() {
     abilities: [],
     rulesText: "",
     rulesTextEn: "",
+    rulesTextRu: "",
     translationSource: "",
     translationMachine: false,
+    translationMachineRu: false,
     translationVersion: 0,
     translationFailed: [],
     paramsSource: "",
@@ -459,6 +467,7 @@ async function applySavedGameParameters() {
         subtype: card.subtype,
         evolvesFrom: card.evolvesFrom,
         evolvesFromEn: card.evolvesFromEn,
+        evolvesFromRu: card.evolvesFromRu,
         weakness: card.weakness,
         resistance: card.resistance,
         retreatCost: card.retreatCost,
@@ -466,6 +475,7 @@ async function applySavedGameParameters() {
         abilities: card.abilities,
         rulesText: card.rulesText,
         rulesTextEn: card.rulesTextEn,
+        rulesTextRu: card.rulesTextRu,
         translationSource: card.translationSource,
         translationVersion: card.translationVersion,
         paramsSource: card.paramsSource,
@@ -482,11 +492,13 @@ async function applySavedGameParameters() {
       card.abilities = updated.abilities;
       card.rulesText = updated.rulesText;
       card.rulesTextEn = updated.rulesTextEn;
+      card.rulesTextRu = updated.rulesTextRu;
       card.evolvesFromEn = updated.evolvesFromEn;
-      delete card.rulesTextRu;
-      delete card.evolvesFromRu;
+      card.evolvesFromRu = updated.evolvesFromRu;
+      card.nameRu = updated.nameRu || "";
       card.translationSource = updated.translationSource;
       card.translationMachine = Boolean(updated.translationMachine);
+      card.translationMachineRu = Boolean(updated.translationMachineRu);
       card.translationVersion = updated.translationVersion;
       card.translationFailed = updated.translationFailed;
       card.paramsSource = updated.paramsSource;
@@ -498,6 +510,7 @@ async function applySavedGameParameters() {
         subtype: card.subtype,
         evolvesFrom: card.evolvesFrom,
         evolvesFromEn: card.evolvesFromEn,
+        evolvesFromRu: card.evolvesFromRu,
         weakness: card.weakness,
         resistance: card.resistance,
         retreatCost: card.retreatCost,
@@ -505,6 +518,7 @@ async function applySavedGameParameters() {
         abilities: card.abilities,
         rulesText: card.rulesText,
         rulesTextEn: card.rulesTextEn,
+        rulesTextRu: card.rulesTextRu,
         translationSource: card.translationSource,
         translationVersion: card.translationVersion,
         paramsSource: card.paramsSource,
@@ -615,14 +629,17 @@ async function handlePatch(req, res, id) {
       const index = records.findIndex((item) => item.id === id);
       if (index === -1) return null;
       const current = records[index];
+      const submittedName = Object.prototype.hasOwnProperty.call(payload, "name") ? sanitizeText(payload.name, 200) : "";
+      const knownNames = [current.name, current.nameEn, current.nameZh, current.nameRu].filter(Boolean);
       const identityChanged =
-        (Object.prototype.hasOwnProperty.call(payload, "name") &&
-          sanitizeText(payload.name, 200) !== (current.nameEn || current.name || "")) ||
+        (Object.prototype.hasOwnProperty.call(payload, "name") && !knownNames.includes(submittedName)) ||
         (Object.prototype.hasOwnProperty.call(payload, "setCode") && sanitizeText(payload.setCode, 40) !== (current.setCode || "")) ||
         (Object.prototype.hasOwnProperty.call(payload, "collectorNumber") &&
           sanitizeText(payload.collectorNumber, 40) !== (current.collectorNumber || ""));
 
-      if (Object.prototype.hasOwnProperty.call(payload, "name")) current.name = sanitizeText(payload.name, 200);
+      if (Object.prototype.hasOwnProperty.call(payload, "name") && !knownNames.includes(submittedName)) {
+        current.name = submittedName;
+      }
       if (Object.prototype.hasOwnProperty.call(payload, "setCode")) current.setCode = sanitizeText(payload.setCode, 40);
       if (Object.prototype.hasOwnProperty.call(payload, "collectorNumber")) {
         current.collectorNumber = sanitizeText(payload.collectorNumber, 40);
