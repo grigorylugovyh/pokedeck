@@ -1,0 +1,13 @@
+{
+  "name": "pokedeck",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Personal Pokémon TCG collection catalog",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

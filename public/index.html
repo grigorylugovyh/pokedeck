@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Коллекция Pokémon TCG</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Личная коллекция</p>
+        <h1>Pokémon TCG</h1>
+        <p class="lead">Загрузите фото карт с телефона или компьютера и заполните поля карточки.</p>
+      </div>
+      <p id="count" class="count">0 карт</p>
+    </header>
+
+    <main>
+      <section class="upload-panel" aria-labelledby="upload-title">
+        <h2 id="upload-title">Загрузка фото</h2>
+        <p>Можно выбрать сразу несколько снимков. Каждое фото сохраняется вместе с записью коллекции.</p>
+        <form id="upload-form">
+          <label class="dropzone" id="dropzone">
+            <input id="photo-input" name="photos" type="file" accept="image/*" multiple />
+            <span class="dropzone-title">Выбрать фото</span>
+            <span class="dropzone-hint">JPEG, PNG, WebP, GIF или HEIC · до 50 файлов за раз</span>
+          </label>
+          <div class="upload-actions">
+            <button type="submit" id="upload-button">Сохранить в коллекцию</button>
+            <p id="upload-status" class="status" role="status"></p>
+          </div>
+        </form>
+      </section>
+
+      <section class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-head">
+          <h2 id="catalog-title">Каталог</h2>
+          <p id="catalog-status" class="status" role="status"></p>
+        </div>
+        <p id="empty-state" class="empty">Пока нет карт. Загрузите фотографии, чтобы начать каталог.</p>
+        <div id="card-grid" class="card-grid"></div>
+      </section>
+    </main>
+
+    <template id="card-template">
+      <article class="card">
+        <img class="card-photo" alt="" />
+        <form class="card-fields">
+          <label>
+            Название
+            <input name="name" type="text" maxlength="200" autocomplete="off" />
+          </label>
+          <label>
+            Код набора
+            <input name="setCode" type="text" maxlength="40" autocomplete="off" />
+          </label>
+          <label>
+            Номер коллекционера
+            <input name="collectorNumber" type="text" maxlength="40" autocomplete="off" />
+          </label>
+          <label>
+            Количество
+            <input name="quantity" type="number" min="1" max="9999" step="1" />
+          </label>
+          <div class="card-actions">
+            <button type="submit">Сохранить</button>
+            <span class="card-status status"></span>
+          </div>
+        </form>
+      </article>
+    </template>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
