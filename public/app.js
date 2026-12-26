@@ -277,7 +277,11 @@ function renderCards(cards) {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Не удалось подтвердить карту");
-        fillCard(node, data.card);
+        if (data.card && data.card.id !== card.id) {
+          await loadCatalog();
+        } else {
+          fillCard(node, data.card);
+        }
         setStatus(status, "Совпадение подтверждено", "ok");
       } catch (err) {
         button.disabled = false;

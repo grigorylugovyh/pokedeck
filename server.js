@@ -92,6 +92,60 @@ function parseQuantity(value) {
   return Math.min(n, 9999);
 }
 
+function normalizeSetCode(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase();
+}
+
+function normalizeCollectorNumber(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.padStart(3, "0");
+}
+
+function isConfidentMatch(card) {
+  return Boolean(card && card.matchStatus === "matched");
+}
+
+function sameIdentifiedCard(left, right) {
+  if (!isConfidentMatch(left) || !isConfidentMatch(right)) return false;
+  if (left.catalogId && right.catalogId && left.catalogId === right.catalogId) return true;
+  const leftSet = normalizeSetCode(left.setCode);
+  const rightSet = normalizeSetCode(right.setCode);
+  const leftNumber = normalizeCollectorNumber(left.collectorNumber);
+  const rightNumber = normalizeCollectorNumber(right.collectorNumber);
+  return Boolean(leftSet && rightSet && leftNumber && rightNumber && leftSet === rightSet && leftNumber === rightNumber);
+}
+
+function deleteOwnerPhoto(filename) {
+  if (!isSafePhotoName(filename)) return;
+  const photoPath = path.resolve(path.join(PHOTOS_DIR, filename));
+  if (photoPath.startsWith(path.resolve(PHOTOS_DIR) + path.sep)) {
+    fs.rmSync(photoPath, { force: true });
+  }
+}
+
+async function mergeIdentifiedDuplicate(id) {
+  return withRecords(async () => {
+    const records = readRecords();
+    const index = records.findIndex((card) => card.id === id);
+    if (index === -1) return null;
+    const incoming = records[index];
+    if (!isConfidentMatch(incoming)) return incoming;
+    const existingIndex = records.findIndex((card, cardIndex) => cardIndex !== index && sameIdentifiedCard(card, incoming));
+    if (existingIndex === -1) return incoming;
+
+    const existing = records[existingIndex];
+    existing.quantity = parseQuantity((Number(existing.quantity) || 1) + (Number(incoming.quantity) || 1));
+    existing.updatedAt = new Date().toISOString();
+    records.splice(index, 1);
+    writeRecords(records);
+    deleteOwnerPhoto(incoming.photo);
+    return existing;
+  });
+}
+
 function isSafePhotoName(name) {
   return typeof name === "string" && /^[a-zA-Z0-9._-]+$/.test(name);
 }
@@ -512,7 +566,8 @@ async function handleUpload(req, res) {
 
     const created = [];
     for (const id of createdIds) {
-      const card = await identifyCardById(id);
+      const identified = await identifyCardById(id);
+      const card = identified ? await mergeIdentifiedDuplicate(identified.id) : null;
       if (card) created.push(publicCard(card));
     }
     sendJson(res, 201, { cards: created });
@@ -638,7 +693,8 @@ async function handleConfirm(req, res, id) {
       sendJson(res, 404, { error: "Карта не найдена" });
       return;
     }
-    sendJson(res, 200, { card: publicCard(card) });
+    const merged = await mergeIdentifiedDuplicate(card.id);
+    sendJson(res, 200, { card: publicCard(merged || card) });
   } catch (err) {
     sendJson(res, err.status || 500, { error: err.message || "Не удалось подтвердить карту" });
   }
