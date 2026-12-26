@@ -54,7 +54,11 @@ function fillMeta(article, card) {
     "regulationMark",
   ]) {
     const el = article.querySelector(`[data-field="${field}"]`);
-    if (el) el.textContent = card[field] || "—";
+    if (!el) continue;
+    const value = card[field] == null ? "" : String(card[field]).trim();
+    el.textContent = value;
+    const row = el.closest("div");
+    if (row && field !== "setNameZh") row.hidden = !value;
   }
   const chineseSet = article.querySelector(".chinese-set");
   chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
@@ -96,7 +100,7 @@ function fillGameText(article, card) {
     title.textContent = "Атаки";
     attacks.append(title);
     for (const attack of attackRows) {
-      const cost = Array.isArray(attack.cost) && attack.cost.length ? attack.cost.join(" + ") : "без стоимости";
+      const cost = Array.isArray(attack.cost) && attack.cost.length ? attack.cost.join(" + ") : "";
       const line = document.createElement("p");
       line.textContent = [attack.name, cost, attack.damage].filter(Boolean).join(" · ");
       attacks.append(line);

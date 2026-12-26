@@ -294,6 +294,10 @@ button.cancel-delete {
   font-size: 0.84rem;
 }
 
+.card-meta div[hidden] {
+  display: none;
+}
+
 .card-meta dt {
   color: var(--muted);
 }
