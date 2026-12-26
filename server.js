@@ -117,12 +117,16 @@ function publicCard(card) {
     stage: card.stage || "",
     subtype: card.subtype || "",
     evolvesFrom: card.evolvesFrom || "",
+    evolvesFromRu: card.evolvesFromRu || "",
     weakness: card.weakness || "",
     resistance: card.resistance || "",
     retreatCost: card.retreatCost || "",
     attacks: Array.isArray(card.attacks) ? card.attacks : [],
     abilities: Array.isArray(card.abilities) ? card.abilities : [],
     rulesText: card.rulesText || "",
+    rulesTextRu: card.rulesTextRu || "",
+    translationSource: card.translationSource || "",
+    translationFailed: Array.isArray(card.translationFailed) ? card.translationFailed : [],
     paramsSource: card.paramsSource || "",
     rarity: card.rarity || "",
     artist: card.artist || "",
@@ -280,12 +284,16 @@ function emptyCardFields() {
     stage: "",
     subtype: "",
     evolvesFrom: "",
+    evolvesFromRu: "",
     weakness: "",
     resistance: "",
     retreatCost: "",
     attacks: [],
     abilities: [],
     rulesText: "",
+    rulesTextRu: "",
+    translationSource: "",
+    translationFailed: [],
     paramsSource: "",
     paramsChecked: "",
     rarity: "",
@@ -368,6 +376,7 @@ async function applySavedGameParameters() {
   for (const card of records) {
     if (card.matchStatus !== "matched" || !card.setCode || !card.collectorNumber) continue;
     await catalog.applyGameParameters(card);
+    await catalog.applyTranslations(card);
   }
   await withRecords(async () => {
     const current = readRecords();
@@ -381,12 +390,15 @@ async function applySavedGameParameters() {
         stage: card.stage,
         subtype: card.subtype,
         evolvesFrom: card.evolvesFrom,
+        evolvesFromRu: card.evolvesFromRu,
         weakness: card.weakness,
         resistance: card.resistance,
         retreatCost: card.retreatCost,
         attacks: card.attacks,
         abilities: card.abilities,
         rulesText: card.rulesText,
+        rulesTextRu: card.rulesTextRu,
+        translationSource: card.translationSource,
         paramsSource: card.paramsSource,
       });
       card.hp = updated.hp;
@@ -400,6 +412,10 @@ async function applySavedGameParameters() {
       card.attacks = updated.attacks;
       card.abilities = updated.abilities;
       card.rulesText = updated.rulesText;
+      card.rulesTextRu = updated.rulesTextRu;
+      card.evolvesFromRu = updated.evolvesFromRu;
+      card.translationSource = updated.translationSource;
+      card.translationFailed = updated.translationFailed;
       card.paramsSource = updated.paramsSource;
       card.paramsChecked = updated.paramsChecked;
       const after = JSON.stringify({
@@ -408,12 +424,15 @@ async function applySavedGameParameters() {
         stage: card.stage,
         subtype: card.subtype,
         evolvesFrom: card.evolvesFrom,
+        evolvesFromRu: card.evolvesFromRu,
         weakness: card.weakness,
         resistance: card.resistance,
         retreatCost: card.retreatCost,
         attacks: card.attacks,
         abilities: card.abilities,
         rulesText: card.rulesText,
+        rulesTextRu: card.rulesTextRu,
+        translationSource: card.translationSource,
         paramsSource: card.paramsSource,
       });
       if (before !== after) {

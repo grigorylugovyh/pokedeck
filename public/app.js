@@ -55,8 +55,21 @@ function fillMeta(article, card) {
   ]) {
     const el = article.querySelector(`[data-field="${field}"]`);
     if (!el) continue;
-    const value = card[field] == null ? "" : String(card[field]).trim();
-    el.textContent = value;
+    const raw = card[field] == null ? "" : String(card[field]).trim();
+    const translated = field === "evolvesFrom" ? String(card.evolvesFromRu || "").trim() : "";
+    const value = translated || raw;
+    el.replaceChildren();
+    if (value) {
+      const main = document.createElement("span");
+      main.textContent = value;
+      el.append(main);
+      if (translated && raw && translated !== raw) {
+        const original = document.createElement("span");
+        original.className = "zh-original";
+        original.textContent = raw;
+        el.append(original);
+      }
+    }
     const row = el.closest("div");
     if (row && field !== "setNameZh") row.hidden = !value;
   }
@@ -65,12 +78,30 @@ function fillMeta(article, card) {
   fillGameText(article, card);
 }
 
+function appendTranslated(parent, russian, chinese, className) {
+  const original = String(chinese || "").trim();
+  const translated = String(russian || "").trim();
+  const mainText = translated || original;
+  if (!mainText) return;
+  const line = document.createElement("p");
+  if (className) line.className = className;
+  line.textContent = mainText;
+  parent.append(line);
+  if (translated && original && translated !== original) {
+    const zh = document.createElement("p");
+    zh.className = "zh-original";
+    zh.textContent = original;
+    parent.append(zh);
+  }
+}
+
 function fillGameText(article, card) {
   const abilities = article.querySelector('[data-game="abilities"]');
   const attacks = article.querySelector('[data-game="attacks"]');
   const rules = article.querySelector('[data-game="rules"]');
   const abilityRows = Array.isArray(card.abilities) ? card.abilities : [];
   const attackRows = Array.isArray(card.attacks) ? card.attacks : [];
+  let showedTranslation = false;
 
   abilities.replaceChildren();
   abilities.hidden = abilityRows.length === 0;
@@ -80,14 +111,22 @@ function fillGameText(article, card) {
     title.textContent = "Способности";
     abilities.append(title);
     for (const ability of abilityRows) {
+      const label = ability.labelRu || ability.label || "";
+      const name = ability.nameRu || ability.name || "";
       const line = document.createElement("p");
-      line.textContent = [ability.label, ability.name].filter(Boolean).join(": ");
+      line.textContent = [label, name].filter(Boolean).join(": ");
       abilities.append(line);
+      const chineseHead = [ability.label, ability.name].filter(Boolean).join(": ");
+      if ((ability.labelRu || ability.nameRu) && chineseHead && line.textContent !== chineseHead) {
+        const zh = document.createElement("p");
+        zh.className = "zh-original";
+        zh.textContent = chineseHead;
+        abilities.append(zh);
+        showedTranslation = true;
+      }
       if (ability.text) {
-        const text = document.createElement("p");
-        text.className = "game-detail";
-        text.textContent = ability.text;
-        abilities.append(text);
+        appendTranslated(abilities, ability.textRu, ability.text, "game-detail");
+        if (ability.textRu) showedTranslation = true;
       }
     }
   }
@@ -101,14 +140,20 @@ function fillGameText(article, card) {
     attacks.append(title);
     for (const attack of attackRows) {
       const cost = Array.isArray(attack.cost) && attack.cost.length ? attack.cost.join(" + ") : "";
+      const displayName = attack.nameRu || attack.name || "";
       const line = document.createElement("p");
-      line.textContent = [attack.name, cost, attack.damage].filter(Boolean).join(" · ");
+      line.textContent = [displayName, cost, attack.damage].filter(Boolean).join(" · ");
       attacks.append(line);
+      if (attack.nameRu && attack.name && attack.nameRu !== attack.name) {
+        const zh = document.createElement("p");
+        zh.className = "zh-original";
+        zh.textContent = attack.name;
+        attacks.append(zh);
+        showedTranslation = true;
+      }
       if (attack.text) {
-        const text = document.createElement("p");
-        text.className = "game-detail";
-        text.textContent = attack.text;
-        attacks.append(text);
+        appendTranslated(attacks, attack.textRu, attack.text, "game-detail");
+        if (attack.textRu) showedTranslation = true;
       }
     }
   }
@@ -119,10 +164,18 @@ function fillGameText(article, card) {
     const title = document.createElement("p");
     title.className = "game-title";
     title.textContent = "Текст карты";
-    const text = document.createElement("p");
-    text.className = "game-detail";
-    text.textContent = card.rulesText;
-    rules.append(title, text);
+    rules.append(title);
+    appendTranslated(rules, card.rulesTextRu, card.rulesText, "game-detail");
+    if (card.rulesTextRu) showedTranslation = true;
+  }
+
+  if (showedTranslation || card.evolvesFromRu) {
+    const note = document.createElement("p");
+    note.className = "zh-original";
+    note.textContent = "Машинный перевод";
+    if (!rules.hidden) rules.append(note);
+    else if (!attacks.hidden) attacks.append(note);
+    else if (!abilities.hidden) abilities.append(note);
   }
 }
 

@@ -307,6 +307,16 @@ button.cancel-delete {
   text-align: right;
 }
 
+.zh-original,
+.game-text .zh-original,
+.card-meta .zh-original {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 400;
+}
+
 .game-text {
   display: grid;
   gap: 4px;

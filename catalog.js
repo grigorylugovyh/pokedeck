@@ -36,6 +36,7 @@ function createCatalog(options) {
   const cardsDir = path.join(cacheDir, "cards");
   const corpusSetsFile = path.join(cacheDir, "cardcorpus-sets-zh-hans.json");
   const corpusTextDir = path.join(cacheDir, "cardcorpus-text");
+  const translationFile = path.join(cacheDir, "translations-zh-ru.json");
   const imagesDir = path.join(dataDir, "catalog-images");
   const workerPath = options.workerPath;
   const pythonBin = options.pythonBin || resolvePython();
@@ -43,6 +44,7 @@ function createCatalog(options) {
   let setsCache = null;
   let corpusSetsCache = null;
   const corpusTextCache = new Map();
+  let translationCache = null;
   let worker = null;
   let workerReady = null;
   let workerBuffer = "";
@@ -349,12 +351,204 @@ function createCatalog(options) {
     record.rulesText = "";
     record.paramsSource = "";
     record.paramsChecked = "";
+    record.evolvesFromRu = "";
+    record.rulesTextRu = "";
+    record.translationSource = "";
+    record.translationFailed = [];
+  }
+
+  function hasChinese(value) {
+    return /[\u4e00-\u9fff]/.test(String(value || ""));
+  }
+
+  function usableRussian(chinese, russian) {
+    const source = String(chinese || "").trim();
+    const translated = String(russian || "").trim();
+    return Boolean(source && translated && translated !== source && !hasChinese(translated));
+  }
+
+  function decodeTranslation(text) {
+    return String(text || "")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&#(\d+);/g, (_match, code) => String.fromCharCode(Number(code)));
+  }
+
+  function snapshotTranslations(record) {
+    return {
+      evolvesFrom: record.evolvesFrom || "",
+      evolvesFromRu: record.evolvesFromRu || "",
+      rulesText: record.rulesText || "",
+      rulesTextRu: record.rulesTextRu || "",
+      attacks: Array.isArray(record.attacks)
+        ? record.attacks.map((attack) => ({
+            name: attack.name || "",
+            text: attack.text || "",
+            nameRu: attack.nameRu || "",
+            textRu: attack.textRu || "",
+          }))
+        : [],
+      abilities: Array.isArray(record.abilities)
+        ? record.abilities.map((ability) => ({
+            label: ability.label || "",
+            name: ability.name || "",
+            text: ability.text || "",
+            labelRu: ability.labelRu || "",
+            nameRu: ability.nameRu || "",
+            textRu: ability.textRu || "",
+          }))
+        : [],
+    };
+  }
+
+  function restoreTranslations(record, saved) {
+    if (!record || !saved) return;
+    if (record.evolvesFrom && record.evolvesFrom === saved.evolvesFrom && usableRussian(saved.evolvesFrom, saved.evolvesFromRu)) {
+      record.evolvesFromRu = saved.evolvesFromRu;
+    }
+    if (record.rulesText && record.rulesText === saved.rulesText && usableRussian(saved.rulesText, saved.rulesTextRu)) {
+      record.rulesTextRu = saved.rulesTextRu;
+    }
+    const attacks = Array.isArray(record.attacks) ? record.attacks : [];
+    for (const attack of attacks) {
+      const previous = saved.attacks.find((row) => row.name === attack.name && row.text === attack.text);
+      if (!previous) continue;
+      if (usableRussian(attack.name, previous.nameRu)) attack.nameRu = previous.nameRu;
+      if (usableRussian(attack.text, previous.textRu)) attack.textRu = previous.textRu;
+    }
+    const abilities = Array.isArray(record.abilities) ? record.abilities : [];
+    for (const ability of abilities) {
+      const previous = saved.abilities.find(
+        (row) => row.label === ability.label && row.name === ability.name && row.text === ability.text
+      );
+      if (!previous) continue;
+      if (usableRussian(ability.label, previous.labelRu)) ability.labelRu = previous.labelRu;
+      if (usableRussian(ability.name, previous.nameRu)) ability.nameRu = previous.nameRu;
+      if (usableRussian(ability.text, previous.textRu)) ability.textRu = previous.textRu;
+    }
+  }
+
+  function loadTranslationCache() {
+    if (translationCache) return translationCache;
+    ensureDirs();
+    translationCache = {};
+    if (!fs.existsSync(translationFile)) return translationCache;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(translationFile, "utf8"));
+      if (parsed && typeof parsed === "object") translationCache = parsed;
+    } catch (_err) {
+      translationCache = {};
+    }
+    return translationCache;
+  }
+
+  function saveTranslationCache() {
+    ensureDirs();
+    fs.writeFileSync(translationFile, `${JSON.stringify(translationCache || {}, null, 2)}\n`, "utf8");
+  }
+
+  async function translateChinese(text) {
+    const source = String(text || "").trim();
+    if (!source || !hasChinese(source)) return { ok: true, text: "", skipped: true };
+    const cache = loadTranslationCache();
+    if (cache[source] && cache[source].ru) return { ok: true, text: cache[source].ru };
+    try {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(source)}&langpair=zh-CN|ru`;
+      const response = await fetch(url, {
+        headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) return { ok: false, text: "" };
+      const payload = await response.json();
+      const translated = decodeTranslation((payload && payload.responseData && payload.responseData.translatedText) || "").trim();
+      if (Number(payload.responseStatus) !== 200 || !translated || translated === source || hasChinese(translated) || /MYMEMORY WARNING/i.test(translated)) {
+        return { ok: false, text: "" };
+      }
+      cache[source] = { ru: translated, source: "MyMemory", savedAt: Date.now() };
+      saveTranslationCache();
+      return { ok: true, text: translated };
+    } catch (_err) {
+      return { ok: false, text: "" };
+    }
+  }
+
+  async function translateField(record, label, chinese) {
+    const result = await translateChinese(chinese);
+    if (result.skipped) return "";
+    if (!result.ok) {
+      record.translationFailed = record.translationFailed || [];
+      if (!record.translationFailed.includes(label)) record.translationFailed.push(label);
+      return "";
+    }
+    return result.text;
+  }
+
+  async function applyTranslations(record) {
+    if (!record) return record;
+    record.translationFailed = [];
+    record.evolvesFromRu = usableRussian(record.evolvesFrom, record.evolvesFromRu)
+      ? record.evolvesFromRu
+      : record.evolvesFrom
+        ? await translateField(record, "evolvesFrom", record.evolvesFrom)
+        : "";
+    record.rulesTextRu = usableRussian(record.rulesText, record.rulesTextRu)
+      ? record.rulesTextRu
+      : record.rulesText
+        ? await translateField(record, "rulesText", record.rulesText)
+        : "";
+    const attacks = Array.isArray(record.attacks) ? record.attacks : [];
+    for (let i = 0; i < attacks.length; i += 1) {
+      const attack = attacks[i];
+      attack.nameRu = usableRussian(attack.name, attack.nameRu)
+        ? attack.nameRu
+        : attack.name
+          ? await translateField(record, `attackName:${attack.name}`, attack.name)
+          : "";
+      attack.textRu = usableRussian(attack.text, attack.textRu)
+        ? attack.textRu
+        : attack.text
+          ? await translateField(record, `attackText:${attack.name || i}`, attack.text)
+          : "";
+    }
+    const abilities = Array.isArray(record.abilities) ? record.abilities : [];
+    for (let i = 0; i < abilities.length; i += 1) {
+      const ability = abilities[i];
+      ability.labelRu = usableRussian(ability.label, ability.labelRu)
+        ? ability.labelRu
+        : ability.label
+          ? await translateField(record, `abilityLabel:${ability.label}`, ability.label)
+          : "";
+      ability.nameRu = usableRussian(ability.name, ability.nameRu)
+        ? ability.nameRu
+        : ability.name
+          ? await translateField(record, `abilityName:${ability.name}`, ability.name)
+          : "";
+      ability.textRu = usableRussian(ability.text, ability.textRu)
+        ? ability.textRu
+        : ability.text
+          ? await translateField(record, `abilityText:${ability.name || i}`, ability.text)
+          : "";
+    }
+    record.translationSource = record.translationFailed.length ? record.translationSource || "" : "MyMemory";
+    if (
+      record.evolvesFromRu ||
+      record.rulesTextRu ||
+      attacks.some((attack) => attack.nameRu || attack.textRu) ||
+      abilities.some((ability) => ability.labelRu || ability.nameRu || ability.textRu)
+    ) {
+      record.translationSource = "MyMemory";
+    }
+    return record;
   }
 
   async function applyGameParameters(record) {
     if (!record || !record.setCode || !record.collectorNumber) return record;
     const number = padNumber(record.collectorNumber);
     if (!number) return record;
+    const savedTranslations = snapshotTranslations(record);
     try {
       const sets = await loadCorpusSets();
       const set = sets.find((item) => item.code.toLowerCase() === String(record.setCode).trim().toLowerCase());
@@ -385,6 +579,7 @@ function createCatalog(options) {
       record.rulesText = rules.join("\n");
       record.paramsSource = "CardCorpus";
       record.paramsChecked = corpusCard.checked || "";
+      restoreTranslations(record, savedTranslations);
     } catch (_err) {
       // Keep CardDex identity fields if CardCorpus is unavailable.
     }
@@ -591,6 +786,7 @@ function createCatalog(options) {
     record.candidates = [];
     clearGameParameters(record);
     await applyGameParameters(record);
+    await applyTranslations(record);
     record.updatedAt = new Date().toISOString();
     return record;
   }
@@ -728,6 +924,7 @@ function createCatalog(options) {
     confirmCandidate,
     applyEnglishDisplay,
     applyGameParameters,
+    applyTranslations,
     clearGameParameters,
     loadSets,
     imagePath,
