@@ -190,7 +190,7 @@ button.cancel-delete {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 300px));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 340px));
   gap: 16px;
 }
 
@@ -199,7 +199,7 @@ button.cancel-delete {
   border-radius: 16px;
   overflow: hidden;
   background: #fff;
-  max-width: 300px;
+  max-width: 340px;
 }
 
 .card-photo {
@@ -301,6 +301,29 @@ button.cancel-delete {
 .card-meta dd {
   margin: 0;
   text-align: right;
+}
+
+.game-text {
+  display: grid;
+  gap: 4px;
+}
+
+.game-text[hidden] {
+  display: none;
+}
+
+.game-text p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.game-title {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.game-detail {
+  color: var(--ink);
 }
 
 .candidates {

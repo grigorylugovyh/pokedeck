@@ -6,6 +6,7 @@ const { spawn } = require("child_process");
 
 const CATALOG = "zh-cn";
 const API_BASE = "https://api.carddex.dev";
+const CORPUS_BASE = "https://pokemon.cardcorpus.com/v1";
 const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MINUTE_LIMIT = 28;
 
@@ -33,11 +34,15 @@ function createCatalog(options) {
   const cacheDir = path.join(dataDir, "cache");
   const setsFile = path.join(cacheDir, "sets-zh-cn.json");
   const cardsDir = path.join(cacheDir, "cards");
+  const corpusSetsFile = path.join(cacheDir, "cardcorpus-sets-zh-hans.json");
+  const corpusTextDir = path.join(cacheDir, "cardcorpus-text");
   const imagesDir = path.join(dataDir, "catalog-images");
   const workerPath = options.workerPath;
   const pythonBin = options.pythonBin || resolvePython();
 
   let setsCache = null;
+  let corpusSetsCache = null;
+  const corpusTextCache = new Map();
   let worker = null;
   let workerReady = null;
   let workerBuffer = "";
@@ -48,6 +53,7 @@ function createCatalog(options) {
   function ensureDirs() {
     fs.mkdirSync(cacheDir, { recursive: true });
     fs.mkdirSync(cardsDir, { recursive: true });
+    fs.mkdirSync(corpusTextDir, { recursive: true });
     fs.mkdirSync(imagesDir, { recursive: true });
   }
 
@@ -234,6 +240,155 @@ function createCatalog(options) {
     if (!card || !card.id) return null;
     fs.writeFileSync(cached, `${JSON.stringify(card, null, 2)}\n`, "utf8");
     return card;
+  }
+
+  async function corpusGet(pathname) {
+    const response = await fetch(`${CORPUS_BASE}${pathname}`, {
+      headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`CardCorpus ответил ${response.status}`);
+    return response.json();
+  }
+
+  function corpusCacheName(setId) {
+    return String(setId || "").replace(/[^a-zA-Z0-9._-]+/g, "_");
+  }
+
+  function readFreshJson(file) {
+    if (!fs.existsSync(file)) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed && Date.now() - parsed.savedAt < SETS_TTL_MS) return parsed;
+    } catch (_err) {
+      return null;
+    }
+    return null;
+  }
+
+  async function loadCorpusSets() {
+    ensureDirs();
+    if (corpusSetsCache && Date.now() - corpusSetsCache.savedAt < SETS_TTL_MS) return corpusSetsCache.sets;
+    const cached = readFreshJson(corpusSetsFile);
+    if (cached && Array.isArray(cached.sets)) {
+      corpusSetsCache = cached;
+      return cached.sets;
+    }
+    const payload = await corpusGet("/sets/zh-hans.json");
+    const rows = Array.isArray(payload && payload.sets) ? payload.sets : [];
+    const sets = rows
+      .map((row) => ({
+        id: row.id || "",
+        code: String(row.printedCode || row.code || "").trim(),
+        name: row.name || "",
+      }))
+      .filter((row) => row.id && row.code);
+    corpusSetsCache = { savedAt: Date.now(), sets };
+    fs.writeFileSync(corpusSetsFile, `${JSON.stringify(corpusSetsCache, null, 2)}\n`, "utf8");
+    return sets;
+  }
+
+  async function loadCorpusText(setId) {
+    if (!setId) return null;
+    ensureDirs();
+    if (corpusTextCache.has(setId)) return corpusTextCache.get(setId);
+    const file = path.join(corpusTextDir, `${corpusCacheName(setId)}.json`);
+    const cached = readFreshJson(file);
+    if (cached && cached.payload) {
+      corpusTextCache.set(setId, cached.payload);
+      return cached.payload;
+    }
+    const payload = await corpusGet(`/text/${setId}.json`);
+    if (!payload) return null;
+    fs.writeFileSync(file, `${JSON.stringify({ savedAt: Date.now(), payload }, null, 2)}\n`, "utf8");
+    corpusTextCache.set(setId, payload);
+    return payload;
+  }
+
+  function formatMatchups(rows) {
+    if (!Array.isArray(rows) || !rows.length) return "";
+    return rows
+      .map((row) => [row && row.type, row && row.value].filter(Boolean).join(" "))
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  function normalizeAttacks(rows) {
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter((row) => row && (row.name || row.damage || row.text || (Array.isArray(row.cost) && row.cost.length)))
+      .map((row) => ({
+        name: row.name || "",
+        cost: Array.isArray(row.cost) ? row.cost.filter(Boolean) : [],
+        damage: row.damage == null ? "" : String(row.damage),
+        text: row.text || "",
+      }));
+  }
+
+  function normalizeAbilities(rows) {
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter((row) => row && (row.name || row.text))
+      .map((row) => ({
+        label: row.label || "",
+        name: row.name || "",
+        text: row.text || "",
+      }));
+  }
+
+  function clearGameParameters(record) {
+    record.stage = "";
+    record.subtype = "";
+    record.evolvesFrom = "";
+    record.weakness = "";
+    record.resistance = "";
+    record.retreatCost = "";
+    record.attacks = [];
+    record.abilities = [];
+    record.rulesText = "";
+    record.paramsSource = "";
+    record.paramsChecked = "";
+  }
+
+  async function applyGameParameters(record) {
+    if (!record || !record.setCode || !record.collectorNumber) return record;
+    const number = padNumber(record.collectorNumber);
+    if (!number) return record;
+    try {
+      const sets = await loadCorpusSets();
+      const set = sets.find((item) => item.code.toLowerCase() === String(record.setCode).trim().toLowerCase());
+      if (!set) return record;
+      const payload = await loadCorpusText(set.id);
+      const cards = Array.isArray(payload && payload.cards) ? payload.cards : [];
+      const corpusCard = cards.find((card) => padNumber(card.id || (card.number && card.number.short)) === number);
+      if (!corpusCard || !corpusCard.text) return record;
+      const printedName = corpusCard.name || corpusCard.text.name || "";
+      if (record.nameZh && printedName && printedName !== record.nameZh) return record;
+
+      const text = corpusCard.text;
+      if (text.hp != null && text.hp !== "") record.hp = String(text.hp);
+      if (Array.isArray(text.types) && text.types.length) record.types = text.types.join(", ");
+      record.stage = text.stage || "";
+      record.subtype = text.subtype || "";
+      record.evolvesFrom = text.evolvesFrom || "";
+      record.weakness = formatMatchups(text.weakness);
+      record.resistance = formatMatchups(text.resistance);
+      record.retreatCost = text.retreat == null ? "" : String(text.retreat);
+      record.attacks = normalizeAttacks(text.attacks);
+      record.abilities = normalizeAbilities(text.abilities);
+      const rules = []
+        .concat(Array.isArray(text.effect) ? text.effect : [])
+        .concat(Array.isArray(text.rules) ? text.rules : [])
+        .map((line) => String(line || "").trim())
+        .filter(Boolean);
+      record.rulesText = rules.join("\n");
+      record.paramsSource = "CardCorpus";
+      record.paramsChecked = corpusCard.checked || "";
+    } catch (_err) {
+      // Keep CardDex identity fields if CardCorpus is unavailable.
+    }
+    return record;
   }
 
   async function searchCards(params) {
@@ -434,6 +589,8 @@ function createCatalog(options) {
     record.matchStatus = "matched";
     record.matchNote = "";
     record.candidates = [];
+    clearGameParameters(record);
+    await applyGameParameters(record);
     record.updatedAt = new Date().toISOString();
     return record;
   }
@@ -570,6 +727,8 @@ function createCatalog(options) {
     lookupManual,
     confirmCandidate,
     applyEnglishDisplay,
+    applyGameParameters,
+    clearGameParameters,
     loadSets,
     imagePath,
     stop,

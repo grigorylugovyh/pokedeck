@@ -114,6 +114,16 @@ function publicCard(card) {
     quantity: card.quantity || 1,
     hp: card.hp || "",
     types: card.types || "",
+    stage: card.stage || "",
+    subtype: card.subtype || "",
+    evolvesFrom: card.evolvesFrom || "",
+    weakness: card.weakness || "",
+    resistance: card.resistance || "",
+    retreatCost: card.retreatCost || "",
+    attacks: Array.isArray(card.attacks) ? card.attacks : [],
+    abilities: Array.isArray(card.abilities) ? card.abilities : [],
+    rulesText: card.rulesText || "",
+    paramsSource: card.paramsSource || "",
     rarity: card.rarity || "",
     artist: card.artist || "",
     regulationMark: card.regulationMark || "",
@@ -267,6 +277,17 @@ function emptyCardFields() {
     quantity: 1,
     hp: "",
     types: "",
+    stage: "",
+    subtype: "",
+    evolvesFrom: "",
+    weakness: "",
+    resistance: "",
+    retreatCost: "",
+    attacks: [],
+    abilities: [],
+    rulesText: "",
+    paramsSource: "",
+    paramsChecked: "",
     rarity: "",
     artist: "",
     regulationMark: "",
@@ -339,6 +360,69 @@ async function backfillCollection() {
     await identifyCardById(card.id);
   }
   await applyEnglishNames();
+  await applySavedGameParameters();
+}
+
+async function applySavedGameParameters() {
+  const records = readRecords();
+  for (const card of records) {
+    if (card.matchStatus !== "matched" || !card.setCode || !card.collectorNumber) continue;
+    await catalog.applyGameParameters(card);
+  }
+  await withRecords(async () => {
+    const current = readRecords();
+    let changed = false;
+    for (const card of current) {
+      const updated = records.find((item) => item.id === card.id);
+      if (!updated || updated.matchStatus !== "matched") continue;
+      const before = JSON.stringify({
+        hp: card.hp,
+        types: card.types,
+        stage: card.stage,
+        subtype: card.subtype,
+        evolvesFrom: card.evolvesFrom,
+        weakness: card.weakness,
+        resistance: card.resistance,
+        retreatCost: card.retreatCost,
+        attacks: card.attacks,
+        abilities: card.abilities,
+        rulesText: card.rulesText,
+        paramsSource: card.paramsSource,
+      });
+      card.hp = updated.hp;
+      card.types = updated.types;
+      card.stage = updated.stage;
+      card.subtype = updated.subtype;
+      card.evolvesFrom = updated.evolvesFrom;
+      card.weakness = updated.weakness;
+      card.resistance = updated.resistance;
+      card.retreatCost = updated.retreatCost;
+      card.attacks = updated.attacks;
+      card.abilities = updated.abilities;
+      card.rulesText = updated.rulesText;
+      card.paramsSource = updated.paramsSource;
+      card.paramsChecked = updated.paramsChecked;
+      const after = JSON.stringify({
+        hp: card.hp,
+        types: card.types,
+        stage: card.stage,
+        subtype: card.subtype,
+        evolvesFrom: card.evolvesFrom,
+        weakness: card.weakness,
+        resistance: card.resistance,
+        retreatCost: card.retreatCost,
+        attacks: card.attacks,
+        abilities: card.abilities,
+        rulesText: card.rulesText,
+        paramsSource: card.paramsSource,
+      });
+      if (before !== after) {
+        card.updatedAt = new Date().toISOString();
+        changed = true;
+      }
+    }
+    if (changed) writeRecords(current);
+  });
 }
 
 async function handleUpload(req, res) {
@@ -465,6 +549,7 @@ async function handlePatch(req, res, id) {
         current.artist = "";
         current.regulationMark = "";
         current.supertype = "";
+        catalog.clearGameParameters(current);
         current.candidates = [];
         try {
           await catalog.lookupManual(current);

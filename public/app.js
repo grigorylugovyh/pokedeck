@@ -38,12 +38,88 @@ function matchLabel(card) {
 }
 
 function fillMeta(article, card) {
-  for (const field of ["setName", "setNameZh", "hp", "types", "rarity", "artist", "regulationMark"]) {
+  for (const field of [
+    "setName",
+    "setNameZh",
+    "hp",
+    "types",
+    "stage",
+    "subtype",
+    "evolvesFrom",
+    "weakness",
+    "resistance",
+    "retreatCost",
+    "rarity",
+    "artist",
+    "regulationMark",
+  ]) {
     const el = article.querySelector(`[data-field="${field}"]`);
     if (el) el.textContent = card[field] || "—";
   }
   const chineseSet = article.querySelector(".chinese-set");
   chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
+  fillGameText(article, card);
+}
+
+function fillGameText(article, card) {
+  const abilities = article.querySelector('[data-game="abilities"]');
+  const attacks = article.querySelector('[data-game="attacks"]');
+  const rules = article.querySelector('[data-game="rules"]');
+  const abilityRows = Array.isArray(card.abilities) ? card.abilities : [];
+  const attackRows = Array.isArray(card.attacks) ? card.attacks : [];
+
+  abilities.replaceChildren();
+  abilities.hidden = abilityRows.length === 0;
+  if (abilityRows.length) {
+    const title = document.createElement("p");
+    title.className = "game-title";
+    title.textContent = "Способности";
+    abilities.append(title);
+    for (const ability of abilityRows) {
+      const line = document.createElement("p");
+      line.textContent = [ability.label, ability.name].filter(Boolean).join(": ");
+      abilities.append(line);
+      if (ability.text) {
+        const text = document.createElement("p");
+        text.className = "game-detail";
+        text.textContent = ability.text;
+        abilities.append(text);
+      }
+    }
+  }
+
+  attacks.replaceChildren();
+  attacks.hidden = attackRows.length === 0;
+  if (attackRows.length) {
+    const title = document.createElement("p");
+    title.className = "game-title";
+    title.textContent = "Атаки";
+    attacks.append(title);
+    for (const attack of attackRows) {
+      const cost = Array.isArray(attack.cost) && attack.cost.length ? attack.cost.join(" + ") : "без стоимости";
+      const line = document.createElement("p");
+      line.textContent = [attack.name, cost, attack.damage].filter(Boolean).join(" · ");
+      attacks.append(line);
+      if (attack.text) {
+        const text = document.createElement("p");
+        text.className = "game-detail";
+        text.textContent = attack.text;
+        attacks.append(text);
+      }
+    }
+  }
+
+  rules.replaceChildren();
+  rules.hidden = !card.rulesText;
+  if (card.rulesText) {
+    const title = document.createElement("p");
+    title.className = "game-title";
+    title.textContent = "Текст карты";
+    const text = document.createElement("p");
+    text.className = "game-detail";
+    text.textContent = card.rulesText;
+    rules.append(title, text);
+  }
 }
 
 function fillCard(article, card) {
