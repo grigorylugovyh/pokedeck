@@ -12,8 +12,8 @@ const PHOTOS_DIR = path.join(DATA_DIR, "photos");
 const RECORDS_FILE = path.join(DATA_DIR, "collection.json");
 const PUBLIC_DIR = path.join(ROOT, "public");
 
-const PORT = Number(process.env.PORT) || 3848;
-const HOST = process.env.HOST || "0.0.0.0";
+const PORT = Number(process.env.PORT) || 3851;
+const HOSTS = process.env.HOST ? [process.env.HOST] : ["127.0.0.1", "::1"];
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 50;
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
@@ -330,7 +330,7 @@ async function handlePatch(req, res, id) {
 
 ensureStorage();
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
     const pathname = decodeURIComponent(url.pathname);
@@ -374,10 +374,61 @@ const server = http.createServer(async (req, res) => {
   } catch (_err) {
     if (!res.headersSent) sendJson(res, 500, { error: "Внутренняя ошибка сервера" });
   }
-});
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Коллекция Pokémon TCG: http://127.0.0.1:${PORT}`);
+function catalogUrl() {
+  return `http://127.0.0.1:${PORT}`;
+}
+
+async function alreadyServingCatalog() {
+  try {
+    const response = await fetch(catalogUrl(), { signal: AbortSignal.timeout(1500) });
+    const text = await response.text();
+    return response.ok && text.includes("Коллекция Pokémon TCG");
+  } catch (_err) {
+    return false;
+  }
+}
+
+function listenOn(host) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer(handleRequest);
+    server.on("error", reject);
+    server.listen({ port: PORT, host, ipv6Only: host === "::1", exclusive: true }, () => resolve(server));
+  });
+}
+
+async function start() {
+  const servers = [];
+  for (const host of HOSTS) {
+    try {
+      servers.push(await listenOn(host));
+    } catch (err) {
+      if (servers.length === 0 && err.code === "EADDRINUSE" && (await alreadyServingCatalog())) {
+        console.log(`Коллекция уже запущена: ${catalogUrl()}`);
+        console.log("Откройте этот адрес в браузере. Повторно запускать сервер не нужно.");
+        process.exit(0);
+      }
+      if (host === "::1" && (err.code === "EADDRNOTAVAIL" || err.code === "EAFNOSUPPORT" || err.code === "EADDRINUSE")) {
+        console.error(`Не удалось открыть [::1]:${PORT}: ${err.message}`);
+        continue;
+      }
+      if (servers.length === 0) {
+        console.error(`Не удалось открыть ${host}:${PORT}: ${err.message}`);
+        process.exit(1);
+      }
+    }
+  }
+
+  if (servers.length === 0) {
+    console.error(`Не удалось запустить сервер на порту ${PORT}`);
+    process.exit(1);
+  }
+
+  console.log(`Коллекция Pokémon TCG: ${catalogUrl()}`);
+  console.log(`Также можно открыть: http://localhost:${PORT}`);
   console.log(`Фото: ${PHOTOS_DIR}`);
   console.log(`Записи: ${RECORDS_FILE}`);
-});
+}
+
+start();
