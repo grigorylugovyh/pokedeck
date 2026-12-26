@@ -176,15 +176,16 @@ function publicCard(card) {
     stage: card.stage || "",
     subtype: card.subtype || "",
     evolvesFrom: card.evolvesFrom || "",
-    evolvesFromRu: card.evolvesFromRu || "",
+    evolvesFromEn: card.evolvesFromEn || "",
     weakness: card.weakness || "",
     resistance: card.resistance || "",
     retreatCost: card.retreatCost || "",
     attacks: Array.isArray(card.attacks) ? card.attacks : [],
     abilities: Array.isArray(card.abilities) ? card.abilities : [],
     rulesText: card.rulesText || "",
-    rulesTextRu: card.rulesTextRu || "",
+    rulesTextEn: card.rulesTextEn || "",
     translationSource: card.translationSource || "",
+    translationMachine: Boolean(card.translationMachine),
     translationVersion: Number(card.translationVersion) || 0,
     translationFailed: Array.isArray(card.translationFailed) ? card.translationFailed : [],
     paramsSource: card.paramsSource || "",
@@ -223,7 +224,7 @@ function readBody(req, limit) {
     req.on("data", (chunk) => {
       size += chunk.length;
       if (size > limit) {
-        reject(Object.assign(new Error("Слишком большой запрос"), { status: 413 }));
+        reject(Object.assign(new Error("The request is too large"), { status: 413 }));
         req.destroy();
         return;
       }
@@ -297,11 +298,11 @@ function isAllowedImage(file) {
 function serveStatic(res, filePath) {
   const resolved = path.resolve(filePath);
   if (!resolved.startsWith(path.resolve(PUBLIC_DIR) + path.sep) && resolved !== path.resolve(PUBLIC_DIR)) {
-    sendText(res, 400, "Некорректный путь");
+    sendText(res, 400, "Invalid path");
     return;
   }
   if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
-    sendText(res, 404, "Не найдено");
+    sendText(res, 404, "Not found");
     return;
   }
   const ext = path.extname(resolved).toLowerCase();
@@ -311,12 +312,12 @@ function serveStatic(res, filePath) {
 
 function serveNamedFile(res, dir, filename, missingText) {
   if (!isSafePhotoName(filename)) {
-    sendText(res, 400, "Некорректное имя файла");
+    sendText(res, 400, "Invalid file name");
     return;
   }
   const resolved = path.resolve(path.join(dir, filename));
   if (!resolved.startsWith(path.resolve(dir) + path.sep)) {
-    sendText(res, 400, "Некорректный путь");
+    sendText(res, 400, "Invalid path");
     return;
   }
   if (!fs.existsSync(resolved)) {
@@ -349,15 +350,16 @@ function emptyCardFields() {
     stage: "",
     subtype: "",
     evolvesFrom: "",
-    evolvesFromRu: "",
+    evolvesFromEn: "",
     weakness: "",
     resistance: "",
     retreatCost: "",
     attacks: [],
     abilities: [],
     rulesText: "",
-    rulesTextRu: "",
+    rulesTextEn: "",
     translationSource: "",
+    translationMachine: false,
     translationVersion: 0,
     translationFailed: [],
     paramsSource: "",
@@ -386,7 +388,7 @@ async function identifyCardById(id) {
       await catalog.identifyRecord(card, photoPath);
     } catch (err) {
       card.matchStatus = "unmatched";
-      card.matchNote = err.message || "Не удалось определить карту";
+      card.matchNote = err.message || "Could not identify the card";
       card.candidates = [];
       card.updatedAt = new Date().toISOString();
     }
@@ -456,14 +458,14 @@ async function applySavedGameParameters() {
         stage: card.stage,
         subtype: card.subtype,
         evolvesFrom: card.evolvesFrom,
-        evolvesFromRu: card.evolvesFromRu,
+        evolvesFromEn: card.evolvesFromEn,
         weakness: card.weakness,
         resistance: card.resistance,
         retreatCost: card.retreatCost,
         attacks: card.attacks,
         abilities: card.abilities,
         rulesText: card.rulesText,
-        rulesTextRu: card.rulesTextRu,
+        rulesTextEn: card.rulesTextEn,
         translationSource: card.translationSource,
         translationVersion: card.translationVersion,
         paramsSource: card.paramsSource,
@@ -479,9 +481,12 @@ async function applySavedGameParameters() {
       card.attacks = updated.attacks;
       card.abilities = updated.abilities;
       card.rulesText = updated.rulesText;
-      card.rulesTextRu = updated.rulesTextRu;
-      card.evolvesFromRu = updated.evolvesFromRu;
+      card.rulesTextEn = updated.rulesTextEn;
+      card.evolvesFromEn = updated.evolvesFromEn;
+      delete card.rulesTextRu;
+      delete card.evolvesFromRu;
       card.translationSource = updated.translationSource;
+      card.translationMachine = Boolean(updated.translationMachine);
       card.translationVersion = updated.translationVersion;
       card.translationFailed = updated.translationFailed;
       card.paramsSource = updated.paramsSource;
@@ -492,14 +497,14 @@ async function applySavedGameParameters() {
         stage: card.stage,
         subtype: card.subtype,
         evolvesFrom: card.evolvesFrom,
-        evolvesFromRu: card.evolvesFromRu,
+        evolvesFromEn: card.evolvesFromEn,
         weakness: card.weakness,
         resistance: card.resistance,
         retreatCost: card.retreatCost,
         attacks: card.attacks,
         abilities: card.abilities,
         rulesText: card.rulesText,
-        rulesTextRu: card.rulesTextRu,
+        rulesTextEn: card.rulesTextEn,
         translationSource: card.translationSource,
         translationVersion: card.translationVersion,
         paramsSource: card.paramsSource,
@@ -517,7 +522,7 @@ async function handleUpload(req, res) {
   const contentType = req.headers["content-type"] || "";
   const boundary = getBoundary(contentType);
   if (!boundary) {
-    sendJson(res, 400, { error: "Ожидалась загрузка файлов" });
+    sendJson(res, 400, { error: "A file upload was expected" });
     return;
   }
 
@@ -525,17 +530,17 @@ async function handleUpload(req, res) {
   try {
     buffer = await readBody(req, MAX_UPLOAD_BYTES);
   } catch (err) {
-    sendJson(res, err.status || 400, { error: err.message || "Не удалось прочитать загрузку" });
+    sendJson(res, err.status || 400, { error: err.message || "Could not read the upload" });
     return;
   }
 
   const files = parseMultipart(buffer, boundary).filter((part) => part.name === "photos" && part.filename);
   if (files.length === 0) {
-    sendJson(res, 400, { error: "Выберите хотя бы одно фото" });
+    sendJson(res, 400, { error: "Choose at least one photo" });
     return;
   }
   if (files.length > MAX_FILES) {
-    sendJson(res, 400, { error: "Слишком много файлов за один раз (максимум 50)" });
+    sendJson(res, 400, { error: "Too many files at once (maximum 50)" });
     return;
   }
 
@@ -543,10 +548,10 @@ async function handleUpload(req, res) {
   try {
     for (const file of files) {
       if (!isAllowedImage(file)) {
-        throw Object.assign(new Error("Можно загружать только изображения"), { status: 400 });
+        throw Object.assign(new Error("Only image files can be uploaded"), { status: 400 });
       }
       if (file.body.length > MAX_FILE_BYTES) {
-        throw Object.assign(new Error("Файл слишком большой (максимум 25 МБ)"), { status: 400 });
+        throw Object.assign(new Error("The file is too large (maximum 25 MB)"), { status: 400 });
       }
       const ext = extensionFor(file) || ".jpg";
       const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
@@ -585,13 +590,13 @@ async function handleUpload(req, res) {
     for (const file of saved) {
       fs.rmSync(path.join(PHOTOS_DIR, file.filename), { force: true });
     }
-    sendJson(res, err.status || 500, { error: err.message || "Не удалось сохранить фото" });
+    sendJson(res, err.status || 500, { error: err.message || "Could not save the photo" });
   }
 }
 
 async function handlePatch(req, res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
-    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    sendJson(res, 400, { error: "Invalid card id" });
     return;
   }
 
@@ -600,7 +605,7 @@ async function handlePatch(req, res, id) {
     const raw = await readBody(req, MAX_JSON_BYTES);
     payload = JSON.parse(raw.toString("utf8") || "{}");
   } catch (_err) {
-    sendJson(res, 400, { error: "Некорректные данные карты" });
+    sendJson(res, 400, { error: "Invalid card data" });
     return;
   }
 
@@ -649,11 +654,11 @@ async function handlePatch(req, res, id) {
           await catalog.lookupManual(current);
           if (current.matchStatus !== "matched") {
             current.matchStatus = current.setCode && current.collectorNumber ? "unmatched" : current.matchStatus || "unmatched";
-            if (!current.matchNote) current.matchNote = "Карта сохранена. Совпадение с CardDex не подтверждено.";
+            if (!current.matchNote) current.matchNote = "Card saved. The CardDex match is not confirmed.";
           }
         } catch (err) {
           current.matchStatus = "unmatched";
-          current.matchNote = err.message || "Не удалось проверить карту в CardDex";
+          current.matchNote = err.message || "Could not check the card in CardDex";
         }
       }
 
@@ -664,18 +669,18 @@ async function handlePatch(req, res, id) {
     });
 
     if (!card) {
-      sendJson(res, 404, { error: "Карта не найдена" });
+      sendJson(res, 404, { error: "Card not found" });
       return;
     }
     sendJson(res, 200, { card: publicCard(card) });
   } catch (_err) {
-    sendJson(res, 500, { error: "Не удалось сохранить карту" });
+    sendJson(res, 500, { error: "Could not save the card" });
   }
 }
 
 async function handleConfirm(req, res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
-    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    sendJson(res, 400, { error: "Invalid card id" });
     return;
   }
 
@@ -684,13 +689,13 @@ async function handleConfirm(req, res, id) {
     const raw = await readBody(req, MAX_JSON_BYTES);
     payload = JSON.parse(raw.toString("utf8") || "{}");
   } catch (_err) {
-    sendJson(res, 400, { error: "Некорректные данные подтверждения" });
+    sendJson(res, 400, { error: "Invalid confirmation data" });
     return;
   }
 
   const catalogId = sanitizeText(payload.catalogId, 80);
   if (!catalogId) {
-    sendJson(res, 400, { error: "Выберите карту из каталога" });
+    sendJson(res, 400, { error: "Choose a card from the catalog" });
     return;
   }
 
@@ -705,36 +710,36 @@ async function handleConfirm(req, res, id) {
       return records[index];
     });
     if (!card) {
-      sendJson(res, 404, { error: "Карта не найдена" });
+      sendJson(res, 404, { error: "Card not found" });
       return;
     }
     const merged = await mergeIdentifiedDuplicate(card.id);
     sendJson(res, 200, { card: publicCard(merged || card) });
   } catch (err) {
-    sendJson(res, err.status || 500, { error: err.message || "Не удалось подтвердить карту" });
+    sendJson(res, err.status || 500, { error: err.message || "Could not confirm the card" });
   }
 }
 
 async function handlePriceLookup(res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
-    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    sendJson(res, 400, { error: "Invalid card id" });
     return;
   }
 
   try {
     const card = readRecords().find((item) => item.id === id);
     if (!card) {
-      sendJson(res, 404, { error: "Карта не найдена" });
+      sendJson(res, 404, { error: "Card not found" });
       return;
     }
     if (card.matchStatus !== "matched" || !card.setCode || !card.collectorNumber) {
-      sendJson(res, 400, { error: "Цену можно узнать только для определённой карты" });
+      sendJson(res, 400, { error: "Price lookup is only available for an identified card" });
       return;
     }
 
     const quote = await catalog.lookupPrice(card);
     if (!quote || !quote.found) {
-      sendJson(res, 200, { found: false, card: publicCard(card), message: "Цена не найдена" });
+      sendJson(res, 200, { found: false, card: publicCard(card), message: "No price found" });
       return;
     }
 
@@ -752,18 +757,18 @@ async function handlePriceLookup(res, id) {
       return current;
     });
     if (!saved) {
-      sendJson(res, 404, { error: "Карта не найдена" });
+      sendJson(res, 404, { error: "Card not found" });
       return;
     }
     sendJson(res, 200, { found: true, card: publicCard(saved) });
   } catch (_err) {
-    sendJson(res, 500, { error: "Не удалось узнать цену" });
+    sendJson(res, 500, { error: "Could not look up the price" });
   }
 }
 
 async function handleDelete(res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
-    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    sendJson(res, 400, { error: "Invalid card id" });
     return;
   }
 
@@ -771,7 +776,7 @@ async function handleDelete(res, id) {
     const records = readRecords();
     const index = records.findIndex((card) => card.id === id);
     if (index === -1) {
-      sendJson(res, 404, { error: "Карта не найдена" });
+      sendJson(res, 404, { error: "Card not found" });
       return;
     }
 
@@ -797,7 +802,7 @@ async function handleDelete(res, id) {
 
     sendJson(res, 200, { ok: true, id });
   }).catch(() => {
-    if (!res.headersSent) sendJson(res, 500, { error: "Не удалось удалить карту" });
+    if (!res.headersSent) sendJson(res, 500, { error: "Could not delete the card" });
   });
 }
 
@@ -845,13 +850,13 @@ async function handleRequest(req, res) {
 
     const photoMatch = /^\/photos\/([^/]+)$/.exec(pathname);
     if (req.method === "GET" && photoMatch) {
-      serveNamedFile(res, PHOTOS_DIR, photoMatch[1], "Фото не найдено");
+      serveNamedFile(res, PHOTOS_DIR, photoMatch[1], "Photo not found");
       return;
     }
 
     const catalogImageMatch = /^\/catalog-images\/([^/]+)$/.exec(pathname);
     if (req.method === "GET" && catalogImageMatch) {
-      serveNamedFile(res, catalog.imagesDir, catalogImageMatch[1], "Изображение каталога не найдено");
+      serveNamedFile(res, catalog.imagesDir, catalogImageMatch[1], "Catalog image not found");
       return;
     }
 
@@ -865,9 +870,9 @@ async function handleRequest(req, res) {
       return;
     }
 
-    sendText(res, 405, "Метод не поддерживается");
+    sendText(res, 405, "Method not allowed");
   } catch (_err) {
-    if (!res.headersSent) sendJson(res, 500, { error: "Внутренняя ошибка сервера" });
+    if (!res.headersSent) sendJson(res, 500, { error: "Internal server error" });
   }
 }
 
@@ -879,7 +884,7 @@ async function alreadyServingCatalog() {
   try {
     const response = await fetch(catalogUrl(), { signal: AbortSignal.timeout(1500) });
     const text = await response.text();
-    return response.ok && text.includes("Коллекция Pokémon TCG");
+    return response.ok && text.includes("Pokémon TCG Collection");
   } catch (_err) {
     return false;
   }
@@ -900,36 +905,36 @@ async function start() {
       servers.push(await listenOn(host));
     } catch (err) {
       if (servers.length === 0 && err.code === "EADDRINUSE" && (await alreadyServingCatalog())) {
-        console.log(`Коллекция уже запущена: ${catalogUrl()}`);
-        console.log("Откройте этот адрес в браузере. Повторно запускать сервер не нужно.");
+        console.log(`Collection already running: ${catalogUrl()}`);
+        console.log("Open this address in the browser. You do not need to start the server again.");
         process.exit(0);
       }
       if (host === "::1" && (err.code === "EADDRNOTAVAIL" || err.code === "EAFNOSUPPORT" || err.code === "EADDRINUSE")) {
-        console.error(`Не удалось открыть [::1]:${PORT}: ${err.message}`);
+        console.error(`Could not open [::1]:${PORT}: ${err.message}`);
         continue;
       }
       if (servers.length === 0) {
-        console.error(`Не удалось открыть ${host}:${PORT}: ${err.message}`);
+        console.error(`Could not open ${host}:${PORT}: ${err.message}`);
         process.exit(1);
       }
     }
   }
 
   if (servers.length === 0) {
-    console.error(`Не удалось запустить сервер на порту ${PORT}`);
+    console.error(`Could not start the server on port ${PORT}`);
     process.exit(1);
   }
 
-  console.log(`Коллекция Pokémon TCG: ${catalogUrl()}`);
-  console.log(`Также можно открыть: http://localhost:${PORT}`);
-  console.log(`Фото: ${PHOTOS_DIR}`);
-  console.log(`Записи: ${RECORDS_FILE}`);
+  console.log(`Pokémon TCG Collection: ${catalogUrl()}`);
+  console.log(`You can also open: http://localhost:${PORT}`);
+  console.log(`Photos: ${PHOTOS_DIR}`);
+  console.log(`Records: ${RECORDS_FILE}`);
 
   backfillCollection().catch((err) => {
-    console.error(`Не удалось заполнить каталог: ${err.message}`);
+    console.error(`Could not fill the catalog: ${err.message}`);
   });
   applyEnglishNames().catch((err) => {
-    console.error(`Не удалось показать английские названия: ${err.message}`);
+    console.error(`Could not show English names: ${err.message}`);
   });
 }
 

@@ -8,7 +8,7 @@ def main():
     try:
         from rapidocr_onnxruntime import RapidOCR
     except Exception as err:
-        sys.stdout.write(json.dumps({"ok": False, "error": "RapidOCR недоступен: %s" % err}, ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps({"ok": False, "error": "RapidOCR is unavailable: %s" % err}, ensure_ascii=False) + "\n")
         sys.stdout.flush()
         return
 

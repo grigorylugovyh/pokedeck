@@ -1,33 +1,33 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Коллекция Pokémon TCG</title>
+    <title>Pokémon TCG Collection</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="page-header">
       <div>
-        <p class="eyebrow">Личная коллекция</p>
+        <p class="eyebrow">Personal collection</p>
         <h1>Pokémon TCG</h1>
-        <p class="lead">Загрузите фото карт. Название, набор, номер и изображение из каталога заполняются автоматически, ваше фото сохраняется.</p>
+        <p class="lead">Upload card photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.</p>
       </div>
-      <p id="count" class="count">0 карт</p>
+      <p id="count" class="count">0 cards</p>
     </header>
 
     <main>
       <section class="upload-panel" aria-labelledby="upload-title">
-        <h2 id="upload-title">Загрузка фото</h2>
-        <p>Можно выбрать сразу несколько снимков. Если карту нельзя определить уверенно, запись останется в коллекции, и её можно подтвердить вручную.</p>
+        <h2 id="upload-title">Upload photos</h2>
+        <p>You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.</p>
         <form id="upload-form">
           <label class="dropzone" id="dropzone">
             <input id="photo-input" name="photos" type="file" accept="image/*" multiple />
-            <span class="dropzone-title">Выбрать фото</span>
-            <span class="dropzone-hint">JPEG, PNG, WebP, GIF или HEIC · до 50 файлов за раз</span>
+            <span class="dropzone-title">Choose photos</span>
+            <span class="dropzone-hint">JPEG, PNG, WebP, GIF, or HEIC · up to 50 files at a time</span>
           </label>
           <div class="upload-actions">
-            <button type="submit" id="upload-button">Сохранить в коллекцию</button>
+            <button type="submit" id="upload-button">Save to collection</button>
             <p id="upload-status" class="status" role="status"></p>
           </div>
         </form>
@@ -35,10 +35,10 @@
 
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-head">
-          <h2 id="catalog-title">Каталог</h2>
+          <h2 id="catalog-title">Catalog</h2>
           <p id="catalog-status" class="status" role="status"></p>
         </div>
-        <p id="empty-state" class="empty">Пока нет карт. Загрузите фотографии, чтобы начать каталог.</p>
+        <p id="empty-state" class="empty">No cards yet. Upload photos to start the catalog.</p>
         <div id="card-grid" class="card-grid"></div>
       </section>
     </main>
@@ -48,63 +48,63 @@
         <img class="card-photo" alt="" />
         <div class="owner-photo-wrap">
           <img class="owner-photo" alt="" />
-          <span>Ваше фото</span>
+          <span>Your photo</span>
         </div>
         <form class="card-fields">
           <p class="match-status"></p>
           <label>
-            Название
+            Name
             <input name="name" type="text" maxlength="200" autocomplete="off" />
           </label>
           <p class="chinese-name" hidden></p>
           <label>
-            Код набора
+            Set code
             <input name="setCode" type="text" maxlength="40" autocomplete="off" />
           </label>
           <label>
-            Номер коллекционера
+            Collector number
             <input name="collectorNumber" type="text" maxlength="40" autocomplete="off" />
           </label>
           <label>
-            Количество
+            Quantity
             <input name="quantity" type="number" min="1" max="9999" step="1" />
           </label>
           <dl class="card-meta">
-            <div><dt>Набор</dt><dd data-field="setName"></dd></div>
-            <div class="chinese-set" hidden><dt>Китайское название набора</dt><dd data-field="setNameZh"></dd></div>
+            <div><dt>Set</dt><dd data-field="setName"></dd></div>
+            <div class="chinese-set" hidden><dt>Chinese set name</dt><dd data-field="setNameZh"></dd></div>
             <div><dt>HP</dt><dd data-field="hp"></dd></div>
-            <div><dt>Тип</dt><dd data-field="types"></dd></div>
-            <div><dt>Стадия</dt><dd data-field="stage"></dd></div>
-            <div><dt>Подтип</dt><dd data-field="subtype"></dd></div>
-            <div><dt>Эволюционирует из</dt><dd data-field="evolvesFrom"></dd></div>
-            <div><dt>Слабость</dt><dd data-field="weakness"></dd></div>
-            <div><dt>Сопротивление</dt><dd data-field="resistance"></dd></div>
-            <div><dt>Отступление</dt><dd data-field="retreatCost"></dd></div>
-            <div><dt>Редкость</dt><dd data-field="rarity"></dd></div>
-            <div><dt>Художник</dt><dd data-field="artist"></dd></div>
-            <div><dt>Метка регуляции</dt><dd data-field="regulationMark"></dd></div>
-            <div hidden><dt>Цена</dt><dd data-field="price"></dd></div>
-            <div hidden><dt>Валюта</dt><dd data-field="priceCurrency"></dd></div>
-            <div hidden><dt>Источник цены</dt><dd data-field="priceSource"></dd></div>
-            <div hidden><dt>Дата цены</dt><dd data-field="priceDate"></dd></div>
+            <div><dt>Type</dt><dd data-field="types"></dd></div>
+            <div><dt>Stage</dt><dd data-field="stage"></dd></div>
+            <div><dt>Subtype</dt><dd data-field="subtype"></dd></div>
+            <div><dt>Evolves from</dt><dd data-field="evolvesFrom"></dd></div>
+            <div><dt>Weakness</dt><dd data-field="weakness"></dd></div>
+            <div><dt>Resistance</dt><dd data-field="resistance"></dd></div>
+            <div><dt>Retreat</dt><dd data-field="retreatCost"></dd></div>
+            <div><dt>Rarity</dt><dd data-field="rarity"></dd></div>
+            <div><dt>Artist</dt><dd data-field="artist"></dd></div>
+            <div><dt>Regulation mark</dt><dd data-field="regulationMark"></dd></div>
+            <div hidden><dt>Price</dt><dd data-field="price"></dd></div>
+            <div hidden><dt>Currency</dt><dd data-field="priceCurrency"></dd></div>
+            <div hidden><dt>Price source</dt><dd data-field="priceSource"></dd></div>
+            <div hidden><dt>Price date</dt><dd data-field="priceDate"></dd></div>
           </dl>
           <div class="card-actions price-actions" hidden>
-            <button type="button" class="lookup-price">Узнать цену</button>
+            <button type="button" class="lookup-price">Look up price</button>
           </div>
           <div class="game-text" data-game="abilities" hidden></div>
           <div class="game-text" data-game="attacks" hidden></div>
           <div class="game-text" data-game="rules" hidden></div>
           <div class="candidates" hidden></div>
           <div class="card-actions">
-            <button type="submit">Сохранить</button>
-            <button type="button" class="danger delete-card">Удалить</button>
+            <button type="submit">Save</button>
+            <button type="button" class="danger delete-card">Delete</button>
             <span class="card-status status"></span>
           </div>
           <div class="delete-confirm" hidden>
-            <p>Удалить эту карту и её фото из коллекции?</p>
+            <p>Delete this card and its photo from the collection?</p>
             <div class="card-actions">
-              <button type="button" class="danger confirm-delete">Да, удалить</button>
-              <button type="button" class="cancel-delete">Отмена</button>
+              <button type="button" class="danger confirm-delete">Yes, delete</button>
+              <button type="button" class="cancel-delete">Cancel</button>
             </div>
           </div>
         </form>

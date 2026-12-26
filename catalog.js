@@ -9,11 +9,7 @@ const API_BASE = "https://api.carddex.dev";
 const CORPUS_BASE = "https://pokemon.cardcorpus.com/v1";
 const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MINUTE_LIMIT = 28;
-const TRANSLATION_VERSION = 3;
-const RUSSIAN_SPECIES = {
-  Turtwig: "Тортвиг",
-  Carvanha: "Карванья",
-};
+const TRANSLATION_VERSION = 4;
 
 const STOP_NAMES = new Set([
   "基础",
@@ -41,7 +37,8 @@ function createCatalog(options) {
   const cardsDir = path.join(cacheDir, "cards");
   const corpusSetsFile = path.join(cacheDir, "cardcorpus-sets-zh-hans.json");
   const corpusTextDir = path.join(cacheDir, "cardcorpus-text");
-  const translationFile = path.join(cacheDir, "translations-zh-ru.json");
+  const translationFile = path.join(cacheDir, "translations-zh-en.json");
+  const oldTranslationFile = path.join(cacheDir, "translations-zh-ru.json");
   const imagesDir = path.join(dataDir, "catalog-images");
   const workerPath = options.workerPath;
   const pythonBin = options.pythonBin || resolvePython();
@@ -181,12 +178,12 @@ function createCatalog(options) {
           signal: AbortSignal.timeout(20000),
         });
         if (retryResponse.status === 404) return null;
-        if (!retryResponse.ok) throw new Error(`CardDex ответил ${retryResponse.status}`);
+        if (!retryResponse.ok) throw new Error(`CardDex returned ${retryResponse.status}`);
         return retryResponse.json();
       }
       if (response.status === 404) return null;
       if (!response.ok) {
-        throw new Error(`CardDex ответил ${response.status}`);
+        throw new Error(`CardDex returned ${response.status}`);
       }
       return response.json();
     });
@@ -258,7 +255,7 @@ function createCatalog(options) {
       signal: AbortSignal.timeout(30000),
     });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`CardCorpus ответил ${response.status}`);
+    if (!response.ok) throw new Error(`CardCorpus returned ${response.status}`);
     return response.json();
   }
 
@@ -359,9 +356,12 @@ function createCatalog(options) {
     record.rulesText = "";
     record.paramsSource = "";
     record.paramsChecked = "";
+    record.evolvesFromEn = "";
+    record.rulesTextEn = "";
     record.evolvesFromRu = "";
     record.rulesTextRu = "";
     record.translationSource = "";
+    record.translationMachine = false;
     record.translationFailed = [];
     record.translationVersion = 0;
   }
@@ -370,9 +370,9 @@ function createCatalog(options) {
     return /[\u4e00-\u9fff]/.test(String(value || ""));
   }
 
-  function usableRussian(chinese, russian) {
+  function usableEnglish(chinese, english) {
     const source = String(chinese || "").trim();
-    const translated = String(russian || "").trim();
+    const translated = String(english || "").trim();
     return Boolean(source && translated && translated !== source && !hasChinese(translated));
   }
 
@@ -390,15 +390,16 @@ function createCatalog(options) {
     return {
       translationVersion: Number(record.translationVersion) || 0,
       evolvesFrom: record.evolvesFrom || "",
-      evolvesFromRu: record.evolvesFromRu || "",
+      evolvesFromEn: record.evolvesFromEn || "",
       rulesText: record.rulesText || "",
-      rulesTextRu: record.rulesTextRu || "",
+      rulesTextEn: record.rulesTextEn || "",
+      translationMachine: Boolean(record.translationMachine),
       attacks: Array.isArray(record.attacks)
         ? record.attacks.map((attack) => ({
             name: attack.name || "",
             text: attack.text || "",
-            nameRu: attack.nameRu || "",
-            textRu: attack.textRu || "",
+            nameEn: attack.nameEn || "",
+            textEn: attack.textEn || "",
           }))
         : [],
       abilities: Array.isArray(record.abilities)
@@ -406,9 +407,9 @@ function createCatalog(options) {
             label: ability.label || "",
             name: ability.name || "",
             text: ability.text || "",
-            labelRu: ability.labelRu || "",
-            nameRu: ability.nameRu || "",
-            textRu: ability.textRu || "",
+            labelEn: ability.labelEn || "",
+            nameEn: ability.nameEn || "",
+            textEn: ability.textEn || "",
           }))
         : [],
     };
@@ -417,18 +418,18 @@ function createCatalog(options) {
   function restoreTranslations(record, saved) {
     if (!record || !saved || saved.translationVersion !== TRANSLATION_VERSION) return;
     record.translationVersion = TRANSLATION_VERSION;
-    if (record.evolvesFrom && record.evolvesFrom === saved.evolvesFrom && usableRussian(saved.evolvesFrom, saved.evolvesFromRu)) {
-      record.evolvesFromRu = saved.evolvesFromRu;
+    if (record.evolvesFrom && record.evolvesFrom === saved.evolvesFrom && usableEnglish(saved.evolvesFrom, saved.evolvesFromEn)) {
+      record.evolvesFromEn = saved.evolvesFromEn;
     }
-    if (record.rulesText && record.rulesText === saved.rulesText && usableRussian(saved.rulesText, saved.rulesTextRu)) {
-      record.rulesTextRu = saved.rulesTextRu;
+    if (record.rulesText && record.rulesText === saved.rulesText && usableEnglish(saved.rulesText, saved.rulesTextEn)) {
+      record.rulesTextEn = saved.rulesTextEn;
     }
     const attacks = Array.isArray(record.attacks) ? record.attacks : [];
     for (const attack of attacks) {
       const previous = saved.attacks.find((row) => row.name === attack.name && row.text === attack.text);
       if (!previous) continue;
-      if (usableRussian(attack.name, previous.nameRu)) attack.nameRu = previous.nameRu;
-      if (usableRussian(attack.text, previous.textRu)) attack.textRu = previous.textRu;
+      if (usableEnglish(attack.name, previous.nameEn)) attack.nameEn = previous.nameEn;
+      if (usableEnglish(attack.text, previous.textEn)) attack.textEn = previous.textEn;
     }
     const abilities = Array.isArray(record.abilities) ? record.abilities : [];
     for (const ability of abilities) {
@@ -436,15 +437,17 @@ function createCatalog(options) {
         (row) => row.label === ability.label && row.name === ability.name && row.text === ability.text
       );
       if (!previous) continue;
-      if (usableRussian(ability.label, previous.labelRu)) ability.labelRu = previous.labelRu;
-      if (usableRussian(ability.name, previous.nameRu)) ability.nameRu = previous.nameRu;
-      if (usableRussian(ability.text, previous.textRu)) ability.textRu = previous.textRu;
+      if (usableEnglish(ability.label, previous.labelEn)) ability.labelEn = previous.labelEn;
+      if (usableEnglish(ability.name, previous.nameEn)) ability.nameEn = previous.nameEn;
+      if (usableEnglish(ability.text, previous.textEn)) ability.textEn = previous.textEn;
     }
+    record.translationMachine = Boolean(saved.translationMachine);
   }
 
   function loadTranslationCache() {
     if (translationCache) return translationCache;
     ensureDirs();
+    if (fs.existsSync(oldTranslationFile)) fs.rmSync(oldTranslationFile, { force: true });
     if (!fs.existsSync(translationFile)) {
       translationCache = { version: TRANSLATION_VERSION, entries: {} };
       return translationCache;
@@ -504,7 +507,7 @@ function createCatalog(options) {
   }
 
   async function translateWithGoogle(source, from) {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=ru&dt=t&q=${encodeURIComponent(source)}`;
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=en&dt=t&q=${encodeURIComponent(source)}`;
     const response = await fetch(url, {
       headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
       signal: AbortSignal.timeout(20000),
@@ -516,10 +519,12 @@ function createCatalog(options) {
   }
 
   function preservesCoinTerms(source, translated) {
-    const english = String(source || "");
-    const russian = String(translated || "").toLowerCase();
-    if (/\bheads\b/i.test(english) && !/ор[её]л/.test(russian)) return false;
-    if (/\btails\b/i.test(english) && !/решк/.test(russian)) return false;
+    const original = String(source || "");
+    const english = String(translated || "");
+    if (/\bheads\b/i.test(original) && !/\bheads\b/i.test(english)) return false;
+    if (/\btails\b/i.test(original) && !/\btails\b/i.test(english)) return false;
+    if (/正面/.test(original) && !/\bheads\b/i.test(english)) return false;
+    if (/反面/.test(original) && !/\btails\b/i.test(english)) return false;
     return true;
   }
 
@@ -528,8 +533,13 @@ function createCatalog(options) {
     return Boolean(text && text !== source && !hasChinese(text) && preservesCoinTerms(source, text) && !/MYMEMORY WARNING/i.test(text));
   }
 
+  function catalogEnglish(value) {
+    const text = String(value || "").trim();
+    return text && !hasChinese(text) ? text : "";
+  }
+
   async function translateWithMyMemory(source, from) {
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(source)}&langpair=${encodeURIComponent(from)}|ru`;
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(source)}&langpair=${encodeURIComponent(from)}|en`;
     const response = await fetch(url, {
       headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
       signal: AbortSignal.timeout(20000),
@@ -540,21 +550,21 @@ function createCatalog(options) {
     return decodeTranslation((payload.responseData && payload.responseData.translatedText) || "").trim();
   }
 
-  async function translateToRussian(text, from, prefer) {
+  async function translateToEnglish(text, from, prefer) {
     const source = String(text || "").trim();
     if (!source) return { ok: true, text: "", skipped: true };
-    if (from === "zh-CN" && !hasChinese(source)) return { ok: true, text: "", skipped: true };
+    if (from === "zh-CN" && !hasChinese(source)) return { ok: true, text: source, skipped: true };
     const cache = loadTranslationCache();
-    const key = `${from}|ru:${source}`;
-    if (cache.entries[key] && usableTranslation(source, cache.entries[key].ru)) {
-      return { ok: true, text: cache.entries[key].ru };
+    const key = `${from}|en:${source}`;
+    if (cache.entries[key] && usableTranslation(source, cache.entries[key].en)) {
+      return { ok: true, text: cache.entries[key].en };
     }
     const engines = prefer === "google" ? ["google", "mymemory"] : ["mymemory", "google"];
     try {
       for (const engine of engines) {
         const translated = engine === "google" ? await translateWithGoogle(source, from) : await translateWithMyMemory(source, from);
         if (!usableTranslation(source, translated)) continue;
-        cache.entries[key] = { ru: translated, source: engine === "google" ? "Google" : "MyMemory", savedAt: Date.now() };
+        cache.entries[key] = { en: translated, source: engine === "google" ? "Google" : "MyMemory", savedAt: Date.now() };
         saveTranslationCache();
         return { ok: true, text: translated };
       }
@@ -565,28 +575,39 @@ function createCatalog(options) {
   }
 
   async function translateField(record, label, text, from, prefer) {
-    const result = await translateToRussian(text, from, prefer);
-    if (result.skipped) return "";
+    const result = await translateToEnglish(text, from, prefer);
+    if (result.skipped) return result.text || "";
     if (!result.ok) {
       record.translationFailed = record.translationFailed || [];
       if (!record.translationFailed.includes(label)) record.translationFailed.push(label);
       return "";
     }
+    record.translationMachine = true;
     return result.text;
   }
 
-  function canReuse(record, chinese, russian) {
-    return Number(record.translationVersion) === TRANSLATION_VERSION && usableRussian(chinese, russian);
+  function canReuse(record, chinese, english) {
+    return Number(record.translationVersion) === TRANSLATION_VERSION && usableEnglish(chinese, english);
   }
 
-  async function translateGameField(record, label, chinese, english, prefer) {
-    if (english) return translateField(record, label, english, "en", prefer);
-    return translateField(record, label, chinese, "zh-CN", prefer);
+  function clearRussianFields(record) {
+    delete record.evolvesFromRu;
+    delete record.rulesTextRu;
+    for (const attack of Array.isArray(record.attacks) ? record.attacks : []) {
+      delete attack.nameRu;
+      delete attack.textRu;
+    }
+    for (const ability of Array.isArray(record.abilities) ? record.abilities : []) {
+      delete ability.labelRu;
+      delete ability.nameRu;
+      delete ability.textRu;
+    }
   }
 
   async function applyTranslations(record) {
     if (!record) return record;
     record.translationFailed = [];
+    record.translationMachine = false;
     const twin = await loadEnglishTwin(record);
     const attacks = Array.isArray(record.attacks) ? record.attacks : [];
     const abilities = Array.isArray(record.abilities) ? record.abilities : [];
@@ -603,67 +624,88 @@ function createCatalog(options) {
     const evolvesMatch = Boolean(twin && record.evolvesFrom && twin.evolves_from);
 
     if (record.evolvesFrom) {
-      if (canReuse(record, record.evolvesFrom, record.evolvesFromRu)) {
-        record.evolvesFromRu = record.evolvesFromRu;
-      } else if (evolvesMatch && RUSSIAN_SPECIES[twin.evolves_from]) {
-        record.evolvesFromRu = RUSSIAN_SPECIES[twin.evolves_from];
-      } else if (evolvesMatch) {
-        record.evolvesFromRu = await translateField(record, "evolvesFrom", twin.evolves_from, "en", "google");
+      if (canReuse(record, record.evolvesFrom, record.evolvesFromEn)) {
+        record.evolvesFromEn = record.evolvesFromEn;
+      } else if (evolvesMatch && catalogEnglish(twin.evolves_from)) {
+        record.evolvesFromEn = catalogEnglish(twin.evolves_from);
       } else {
-        record.evolvesFromRu = await translateField(record, "evolvesFrom", record.evolvesFrom, "zh-CN", "mymemory");
+        record.evolvesFromEn = await translateField(record, "evolvesFrom", record.evolvesFrom, "zh-CN", "mymemory");
       }
     } else {
-      record.evolvesFromRu = "";
+      record.evolvesFromEn = "";
     }
 
     if (record.rulesText) {
-      record.rulesTextRu = canReuse(record, record.rulesText, record.rulesTextRu)
-        ? record.rulesTextRu
-        : await translateGameField(record, "rulesText", record.rulesText, rulesMatch ? twinRules : "", "mymemory");
+      if (canReuse(record, record.rulesText, record.rulesTextEn)) {
+        record.rulesTextEn = record.rulesTextEn;
+      } else if (rulesMatch) {
+        record.rulesTextEn = twinRules;
+      } else {
+        record.rulesTextEn = await translateField(record, "rulesText", record.rulesText, "zh-CN", "mymemory");
+      }
     } else {
-      record.rulesTextRu = "";
+      record.rulesTextEn = "";
     }
 
     for (let i = 0; i < attacks.length; i += 1) {
       const attack = attacks[i];
       const twinAttack = attacksMatch ? twinAttacks[i] : null;
-      attack.nameRu = canReuse(record, attack.name, attack.nameRu)
-        ? attack.nameRu
-        : attack.name
-          ? await translateGameField(record, `attackName:${attack.name}`, attack.name, twinAttack && twinAttack.name, "google")
-          : "";
-      attack.textRu = canReuse(record, attack.text, attack.textRu)
-        ? attack.textRu
-        : attack.text
-          ? await translateGameField(record, `attackText:${attack.name || i}`, attack.text, twinAttack && twinAttack.text, "mymemory")
-          : "";
+      if (canReuse(record, attack.name, attack.nameEn)) {
+        attack.nameEn = attack.nameEn;
+      } else if (twinAttack && catalogEnglish(twinAttack.name)) {
+        attack.nameEn = catalogEnglish(twinAttack.name);
+      } else {
+        attack.nameEn = attack.name ? await translateField(record, `attackName:${attack.name}`, attack.name, "zh-CN", "google") : "";
+      }
+      if (!attack.text) {
+        attack.textEn = "";
+      } else if (canReuse(record, attack.text, attack.textEn)) {
+        attack.textEn = attack.textEn;
+      } else if (twinAttack && catalogEnglish(twinAttack.text)) {
+        attack.textEn = catalogEnglish(twinAttack.text);
+      } else {
+        attack.textEn = await translateField(record, `attackText:${attack.name || i}`, attack.text, "zh-CN", "mymemory");
+      }
+      delete attack.nameRu;
+      delete attack.textRu;
     }
 
     for (let i = 0; i < abilities.length; i += 1) {
       const ability = abilities[i];
       const twinAbility = abilitiesMatch ? twinAbilities[i] : null;
-      if (ability.label === "特性") ability.labelRu = "Способность";
-      else if (canReuse(record, ability.label, ability.labelRu)) ability.labelRu = ability.labelRu;
-      else ability.labelRu = ability.label ? await translateField(record, `abilityLabel:${ability.label}`, ability.label, "zh-CN", "mymemory") : "";
-      ability.nameRu = canReuse(record, ability.name, ability.nameRu)
-        ? ability.nameRu
-        : ability.name
-          ? await translateGameField(record, `abilityName:${ability.name}`, ability.name, twinAbility && twinAbility.name, "google")
-          : "";
-      ability.textRu = canReuse(record, ability.text, ability.textRu)
-        ? ability.textRu
-        : ability.text
-          ? await translateGameField(record, `abilityText:${ability.name || i}`, ability.text, twinAbility && twinAbility.text, "mymemory")
-          : "";
+      if (ability.label === "特性") ability.labelEn = "Ability";
+      else if (canReuse(record, ability.label, ability.labelEn)) ability.labelEn = ability.labelEn;
+      else if (twinAbility && catalogEnglish(twinAbility.type)) ability.labelEn = catalogEnglish(twinAbility.type);
+      else ability.labelEn = ability.label ? await translateField(record, `abilityLabel:${ability.label}`, ability.label, "zh-CN", "mymemory") : "";
+      if (canReuse(record, ability.name, ability.nameEn)) {
+        ability.nameEn = ability.nameEn;
+      } else if (twinAbility && catalogEnglish(twinAbility.name)) {
+        ability.nameEn = catalogEnglish(twinAbility.name);
+      } else {
+        ability.nameEn = ability.name ? await translateField(record, `abilityName:${ability.name}`, ability.name, "zh-CN", "google") : "";
+      }
+      if (!ability.text) {
+        ability.textEn = "";
+      } else if (canReuse(record, ability.text, ability.textEn)) {
+        ability.textEn = ability.textEn;
+      } else if (twinAbility && catalogEnglish(twinAbility.text)) {
+        ability.textEn = catalogEnglish(twinAbility.text);
+      } else {
+        ability.textEn = await translateField(record, `abilityText:${ability.name || i}`, ability.text, "zh-CN", "mymemory");
+      }
+      delete ability.labelRu;
+      delete ability.nameRu;
+      delete ability.textRu;
     }
 
     const translatedSomething =
-      record.evolvesFromRu ||
-      record.rulesTextRu ||
-      attacks.some((attack) => attack.nameRu || attack.textRu) ||
-      abilities.some((ability) => ability.labelRu || ability.nameRu || ability.textRu);
-    record.translationSource = translatedSomething ? "CardDex twin" : "";
+      record.evolvesFromEn ||
+      record.rulesTextEn ||
+      attacks.some((attack) => attack.nameEn || attack.textEn) ||
+      abilities.some((ability) => ability.labelEn || ability.nameEn || ability.textEn);
+    record.translationSource = translatedSomething ? (record.translationMachine ? "Machine translation" : "CardDex twin") : "";
     record.translationVersion = record.translationFailed.length ? 0 : TRANSLATION_VERSION;
+    clearRussianFields(record);
     return record;
   }
 
@@ -739,7 +781,7 @@ function createCatalog(options) {
           try {
             parsed = JSON.parse(line);
           } catch (_err) {
-            parsed = { ok: false, error: "Некорректный ответ распознавания", lines: [] };
+            parsed = { ok: false, error: "The recognition reply was not valid", lines: [] };
           }
           if (parsed.ready) {
             resolve();
@@ -759,7 +801,7 @@ function createCatalog(options) {
         worker = null;
         workerReady = null;
         while (workerWaiters.length) {
-          workerWaiters.shift().resolve({ ok: false, error: "Распознавание остановилось", lines: [] });
+          workerWaiters.shift().resolve({ ok: false, error: "Card recognition stopped", lines: [] });
         }
       });
     });
@@ -770,7 +812,7 @@ function createCatalog(options) {
     try {
       await startWorker();
     } catch (err) {
-      return { ok: false, error: err.message || "Не удалось запустить распознавание", lines: [] };
+      return { ok: false, error: err.message || "Could not start card recognition", lines: [] };
     }
     return new Promise((resolve, reject) => {
       workerWaiters.push({ resolve, reject });
@@ -929,7 +971,7 @@ function createCatalog(options) {
     record.ocrText = parsed.text.slice(0, 2000);
 
     if (!ocr.ok) {
-      return markUncertain(record, "unmatched", ocr.error || "Не удалось прочитать фото", []);
+      return markUncertain(record, "unmatched", ocr.error || "Could not read the photo", []);
     }
 
     let found = [];
@@ -948,7 +990,7 @@ function createCatalog(options) {
         return markUncertain(
           record,
           "needs_confirmation",
-          "Название нашлось в каталоге, но номер на фото с ним не совпал.",
+          "The name was found in the catalog, but the number on the photo did not match.",
           found
         );
       }
@@ -963,14 +1005,14 @@ function createCatalog(options) {
       if (narrowed.length === 1) {
         const full = (await getCard(narrowed[0].id)) || narrowed[0];
         if (parsed.names.length && !normalizeText(parsed.text).includes(normalizeText(full.name))) {
-          return markUncertain(record, "needs_confirmation", "Название в каталоге не совпало с текстом на фото.", [full]);
+          return markUncertain(record, "needs_confirmation", "The catalog name did not match the text on the photo.", [full]);
         }
         return applyCatalogCard(record, full);
       }
       return markUncertain(
         record,
         "needs_confirmation",
-        "Нашлось несколько подходящих карт. Подтвердите нужную.",
+        "Several matching cards were found. Confirm the right one.",
         narrowed.length ? narrowed : found
       );
     }
@@ -983,7 +1025,7 @@ function createCatalog(options) {
           return markUncertain(
             record,
             "needs_confirmation",
-            "Код набора и номер указывают на другую карту, чем название на фото.",
+            "The set code and number point to a different card than the name on the photo.",
             [full]
           );
         }
@@ -995,8 +1037,8 @@ function createCatalog(options) {
       record,
       "unmatched",
       parsed.names.length || parsed.number
-        ? "Не удалось однозначно найти карту в CardDex. Проверьте поля вручную."
-        : "На фото не удалось прочитать название или номер.",
+        ? "The card could not be identified uniquely in CardDex. Check the fields by hand."
+        : "The name or number could not be read from the photo.",
       []
     );
   }
@@ -1016,7 +1058,7 @@ function createCatalog(options) {
       record.name !== full.name_en &&
       normalizeText(record.name) !== normalizeText(record.nameZh)
     ) {
-      return markUncertain(record, "needs_confirmation", "Введённое название не совпало с картой этого набора и номера.", [full]);
+      return markUncertain(record, "needs_confirmation", "The entered name did not match the card for this set and number.", [full]);
     }
     return applyCatalogCard(record, full);
   }
@@ -1025,11 +1067,11 @@ function createCatalog(options) {
     const allowed = (record.candidates || []).some((item) => item.id === catalogId) || record.catalogId === catalogId;
     if (!allowed) {
       const full = await getCard(catalogId);
-      if (!full) throw Object.assign(new Error("Карта каталога не найдена"), { status: 404 });
+      if (!full) throw Object.assign(new Error("Catalog card not found"), { status: 404 });
       return applyCatalogCard(record, full);
     }
     const full = await getCard(catalogId);
-    if (!full) throw Object.assign(new Error("Карта каталога не найдена"), { status: 404 });
+    if (!full) throw Object.assign(new Error("Catalog card not found"), { status: 404 });
     return applyCatalogCard(record, full);
   }
 

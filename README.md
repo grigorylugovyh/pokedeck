@@ -1,47 +1,47 @@
 # pokedeck
 
-Личная коллекция карт Pokémon TCG. Интерфейс на русском, без аккаунтов.
+Personal Pokémon TCG collection. The interface is in English, with no accounts.
 
-При загрузке фото приложение читает карту и заполняет поля по каталогу CardDex (`zh-cn`). Цена не обязательна и не мешает сохранить карту. Её можно узнать отдельно по публичной странице PriceCharting для китайского издания.
+When you upload a photo, the app reads the card and fills fields from the CardDex catalog (`zh-cn`). Price is optional and does not block saving a card. You can look it up separately from the public PriceCharting page for the Chinese printing.
 
-## Запуск
+## Run
 
-Нужны Node.js 18 или новее и Python 3 с пакетом RapidOCR:
+You need Node.js 18 or newer and Python 3 with RapidOCR:
 
 ```bat
 pip install rapidocr-onnxruntime
 npm start
 ```
 
-Можно запустить и так: `node server.js`.
+You can also run `node server.js`.
 
-Откройте в браузере: [http://127.0.0.1:3851](http://127.0.0.1:3851)
+Open [http://127.0.0.1:3851](http://127.0.0.1:3851) in the browser.
 
-Если сервер уже запущен, `npm start` напишет, что коллекция уже работает, и этот же адрес можно открыть в браузере. Повторно запускать сервер не нужно.
+If the server is already running, `npm start` says the collection is already running, and you can open that same address. You do not need to start the server again.
 
-Если RapidOCR недоступен, фото всё равно сохраняются, а поля можно заполнить вручную.
+If RapidOCR is unavailable, photos are still saved and the fields can be filled in by hand.
 
-## Где хранятся данные
+## Where data is stored
 
-После первой загрузки приложение создаёт папку `data/` рядом с проектом:
+After the first upload, the app creates a `data/` folder next to the project:
 
-- `data/photos/` — исходные фото карт
-- `data/catalog-images/` — изображения из CardDex
-- `data/collection.json` — записи коллекции
-- `data/cache/` — локальный кэш ответов CardDex, CardCorpus и машинного перевода
+- `data/photos/` — original card photos
+- `data/catalog-images/` — images from CardDex
+- `data/collection.json` — collection records
+- `data/cache/` — local cache of CardDex, CardCorpus, and machine-translation responses
 
-Эти файлы остаются на диске после перезапуска. Папка `data/` не попадает в git.
+These files stay on disk after a restart. The `data/` folder is not committed to git.
 
-## Что умеет приложение
+## What the app can do
 
-- Загрузить одно или несколько фото
-- Если новая уверенно определённая карта уже есть в коллекции, увеличить её количество вместо второй записи. Совпадение: тот же идентификатор каталога или тот же код набора и номер, когда оба известны. Неуверенно определённую загрузку не объединять
-- Автоматически определить карту и сохранить английское название, китайское название, код набора, номер и другие поля CardDex
-- Показать английское название карты. Если CardDex не даёт английское название набора, оставить исходное название набора
-- Сохранить игровые параметры карты из CardCorpus: HP, тип, стадию, атаки, способности, слабость, сопротивление, цену отступления и эволюцию, если источник их даёт
-- Показать русский перевод текста карты и оставить исходный китайский текст под ним. Если английский близнец CardDex совпадает с той же атакой или способностью, переводить английский текст близнеца; для эволюции использовать установленные русские имена видов
-- По желанию узнать текущую цену определённой карты и показать цену, валюту, источник и дату только после удачного поиска
-- Показать изображение из каталога и сохранить загруженное фото владельца
-- Если совпадение неуверенное, оставить карту в коллекции и дать подтвердить или исправить его
-- Заполнить уже загруженные карты тем же способом, не удаляя записи
-- Удалить карту из коллекции вместе с сохранённым фото, после подтверждения
+- Upload one or more photos
+- If a newly identified card is already in the collection, increase its quantity instead of adding a second record. Match on the same catalog id, or the same set code and collector number when both are known. Do not merge an uncertain upload
+- Identify the card automatically and save the English name, Chinese name, set code, number, and other CardDex fields
+- Show the English card name. If CardDex has no English set name, keep the original set name
+- Save game parameters from CardCorpus: HP, type, stage, attacks, abilities, weakness, resistance, retreat cost, and evolution, when the source has them
+- Show English card text and keep the original Chinese text underneath. Prefer matching CardDex English twin text for the same attack or ability; otherwise translate to English
+- Look up the current price of an identified card and show price, currency, source, and date only after a successful lookup
+- Show the catalog image and keep the owner's uploaded photo
+- If a match is uncertain, keep the card in the collection and let you confirm or correct it
+- Fill cards that were already uploaded the same way, without deleting records
+- Delete a card from the collection together with its saved photo, after confirmation
