@@ -142,6 +142,35 @@ button:disabled {
   cursor: wait;
 }
 
+button.danger {
+  background: #fff;
+  color: var(--err);
+  border: 1px solid #fecaca;
+}
+
+button.cancel-delete {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.delete-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #fff5f5;
+}
+
+.delete-confirm[hidden] {
+  display: none;
+}
+
+.delete-confirm p {
+  margin: 0;
+  color: var(--ink);
+}
+
 .status {
   margin: 0;
   color: var(--muted);

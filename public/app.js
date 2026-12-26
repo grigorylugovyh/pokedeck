@@ -73,6 +73,36 @@ function renderCards(cards) {
       }
     });
 
+    const deleteButton = node.querySelector(".delete-card");
+    const confirmBox = node.querySelector(".delete-confirm");
+    const confirmDelete = node.querySelector(".confirm-delete");
+    const cancelDelete = node.querySelector(".cancel-delete");
+
+    deleteButton.addEventListener("click", () => {
+      confirmBox.hidden = false;
+      deleteButton.hidden = true;
+    });
+
+    cancelDelete.addEventListener("click", () => {
+      confirmBox.hidden = true;
+      deleteButton.hidden = false;
+    });
+
+    confirmDelete.addEventListener("click", async () => {
+      confirmDelete.disabled = true;
+      setStatus(status, "Удаление…");
+      try {
+        const response = await fetch(`/api/cards/${card.id}`, { method: "DELETE" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось удалить карту");
+        await loadCatalog();
+        setStatus(catalogStatus, "Карта удалена", "ok");
+      } catch (err) {
+        confirmDelete.disabled = false;
+        setStatus(status, err.message, "err");
+      }
+    });
+
     cardGrid.append(node);
   }
 }

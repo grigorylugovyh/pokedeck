@@ -65,7 +65,15 @@
           </label>
           <div class="card-actions">
             <button type="submit">Сохранить</button>
+            <button type="button" class="danger delete-card">Удалить</button>
             <span class="card-status status"></span>
+          </div>
+          <div class="delete-confirm" hidden>
+            <p>Удалить эту карту и её фото из коллекции?</p>
+            <div class="card-actions">
+              <button type="button" class="danger confirm-delete">Да, удалить</button>
+              <button type="button" class="cancel-delete">Отмена</button>
+            </div>
           </div>
         </form>
       </article>

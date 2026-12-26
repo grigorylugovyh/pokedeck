@@ -328,6 +328,36 @@ async function handlePatch(req, res, id) {
   }
 }
 
+function handleDelete(res, id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    return;
+  }
+
+  try {
+    const records = readRecords();
+    const index = records.findIndex((card) => card.id === id);
+    if (index === -1) {
+      sendJson(res, 404, { error: "Карта не найдена" });
+      return;
+    }
+
+    const [removed] = records.splice(index, 1);
+    writeRecords(records);
+
+    if (removed && isSafePhotoName(removed.photo)) {
+      const photoPath = path.resolve(path.join(PHOTOS_DIR, removed.photo));
+      if (photoPath.startsWith(path.resolve(PHOTOS_DIR) + path.sep)) {
+        fs.rmSync(photoPath, { force: true });
+      }
+    }
+
+    sendJson(res, 200, { ok: true, id });
+  } catch (_err) {
+    sendJson(res, 500, { error: "Не удалось удалить карту" });
+  }
+}
+
 ensureStorage();
 
 async function handleRequest(req, res) {
@@ -351,6 +381,10 @@ async function handleRequest(req, res) {
     const patchMatch = /^\/api\/cards\/([^/]+)$/.exec(pathname);
     if (req.method === "PATCH" && patchMatch) {
       await handlePatch(req, res, patchMatch[1]);
+      return;
+    }
+    if (req.method === "DELETE" && patchMatch) {
+      handleDelete(res, patchMatch[1]);
       return;
     }
 
