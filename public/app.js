@@ -9,6 +9,9 @@ const countEl = document.getElementById("count");
 const catalogStatus = document.getElementById("catalog-status");
 const cardTemplate = document.getElementById("card-template");
 const languageSelect = document.getElementById("language-select");
+const uploadProgress = document.getElementById("upload-progress");
+const uploadProgressBar = document.getElementById("upload-progress-bar");
+const uploadProgressText = document.getElementById("upload-progress-text");
 
 const LANGUAGE_KEY = "pokedeck-language";
 const STRINGS = {
@@ -74,6 +77,7 @@ const STRINGS = {
     fillingCatalog: "Filling cards from the catalog…",
     choosePhotosFirst: "Choose photos first",
     savingUpload: "Saving and identifying the card…",
+    uploadProgress: "{done} of {total} done · Processing {name}",
     cardSaved: "Card saved",
     cardsSaved: "{n} cards saved",
     onePhoto: "1 photo selected",
@@ -152,6 +156,7 @@ const STRINGS = {
     fillingCatalog: "Заполняем карточки по каталогу…",
     choosePhotosFirst: "Сначала выберите фото",
     savingUpload: "Сохранение и определение карты…",
+    uploadProgress: "Готово {done} из {total} · Обрабатывается {name}",
     cardSaved: "Карта сохранена",
     cardsSaved: "Сохранено карт: {n}",
     onePhoto: "Выбрано 1 фото",
@@ -230,6 +235,7 @@ const STRINGS = {
     fillingCatalog: "正在按目录填写卡牌…",
     choosePhotosFirst: "请先选择照片",
     savingUpload: "正在保存并识别卡牌…",
+    uploadProgress: "已完成 {done}/{total} · 正在处理 {name}",
     cardSaved: "卡牌已保存",
     cardsSaved: "已保存 {n} 张卡牌",
     onePhoto: "已选择 1 张照片",
@@ -294,6 +300,7 @@ const TERM_MAP = {
 let pollTimer = 0;
 let currentLanguage = readLanguage();
 let catalogCards = [];
+let uploadProgressState = null;
 
 function readLanguage() {
   const saved = localStorage.getItem(LANGUAGE_KEY);
@@ -331,6 +338,27 @@ function setStatus(el, message, kind) {
   el.textContent = message || "";
   el.classList.toggle("ok", kind === "ok");
   el.classList.toggle("err", kind === "err");
+}
+
+function hideUploadProgress() {
+  uploadProgressState = null;
+  uploadProgress.hidden = true;
+  uploadProgressBar.value = 0;
+  uploadProgressText.textContent = "";
+}
+
+function showUploadProgress(done, total, name) {
+  uploadProgressState = { done, total, name: name || "" };
+  uploadProgress.hidden = false;
+  uploadProgressBar.max = Math.max(total, 1);
+  uploadProgressBar.value = done;
+  const message = t("uploadProgress", {
+    done,
+    total,
+    name: uploadProgressState.name,
+  });
+  uploadProgressText.textContent = message;
+  setStatus(uploadStatus, "");
 }
 
 function updateCount(n) {
@@ -609,6 +637,121 @@ function fillCard(article, card) {
   }
 }
 
+function createCardNode(card) {
+  const node = cardTemplate.content.firstElementChild.cloneNode(true);
+  fillCard(node, card);
+  const form = node.querySelector(".card-fields");
+  const status = node.querySelector(".card-status");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setStatus(status, t("saving"));
+    try {
+      const payload = {
+        name: form.name.value,
+        setCode: form.setCode.value,
+        collectorNumber: form.collectorNumber.value,
+        quantity: form.quantity.value,
+      };
+      const response = await fetch(`/api/cards/${card.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotSave"));
+      fillCard(node, data.card);
+      const index = catalogCards.findIndex((item) => item.id === data.card.id);
+      if (index !== -1) catalogCards[index] = data.card;
+      setStatus(status, t("saved"), "ok");
+    } catch (err) {
+      setStatus(status, err.message, "err");
+    }
+  });
+
+  node.querySelector(".lookup-price").addEventListener("click", async () => {
+    const button = node.querySelector(".lookup-price");
+    button.disabled = true;
+    setStatus(status, t("lookingUpPrice"));
+    try {
+      const response = await fetch(`/api/cards/${card.id}/price`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotPrice"));
+      if (!data.found) {
+        setStatus(status, translateServerMessage(data.message) || t("noPrice"), "err");
+        return;
+      }
+      fillCard(node, data.card);
+      const index = catalogCards.findIndex((item) => item.id === data.card.id);
+      if (index !== -1) catalogCards[index] = data.card;
+      setStatus(status, t("priceSaved"), "ok");
+    } catch (err) {
+      setStatus(status, err.message, "err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  node.querySelector(".candidates").addEventListener("click", async (event) => {
+    const button = event.target.closest(".candidate");
+    if (!button) return;
+    button.disabled = true;
+    setStatus(status, t("confirming"));
+    try {
+      const response = await fetch(`/api/cards/${card.id}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ catalogId: button.dataset.catalogId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotConfirm"));
+      if (data.card && data.card.id !== card.id) {
+        await loadCatalog();
+      } else {
+        fillCard(node, data.card);
+        const index = catalogCards.findIndex((item) => item.id === data.card.id);
+        if (index !== -1) catalogCards[index] = data.card;
+      }
+      setStatus(status, t("matchConfirmed"), "ok");
+    } catch (err) {
+      button.disabled = false;
+      setStatus(status, err.message, "err");
+    }
+  });
+
+  const deleteButton = node.querySelector(".delete-card");
+  const confirmBox = node.querySelector(".delete-confirm");
+  const confirmDelete = node.querySelector(".confirm-delete");
+  const cancelDelete = node.querySelector(".cancel-delete");
+
+  deleteButton.addEventListener("click", () => {
+    confirmBox.hidden = false;
+    deleteButton.hidden = true;
+  });
+
+  cancelDelete.addEventListener("click", () => {
+    confirmBox.hidden = true;
+    deleteButton.hidden = false;
+  });
+
+  confirmDelete.addEventListener("click", async () => {
+    confirmDelete.disabled = true;
+    setStatus(status, t("deleting"));
+    try {
+      const response = await fetch(`/api/cards/${card.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotDelete"));
+      await loadCatalog();
+      setStatus(catalogStatus, t("deleted"), "ok");
+    } catch (err) {
+      confirmDelete.disabled = false;
+      setStatus(status, err.message, "err");
+    }
+  });
+
+  return node;
+}
+
 function renderCards(cards) {
   catalogCards = cards;
   cardGrid.replaceChildren();
@@ -616,113 +759,49 @@ function renderCards(cards) {
   updateCount(cards.length);
 
   for (const card of cards) {
-    const node = cardTemplate.content.firstElementChild.cloneNode(true);
-    fillCard(node, card);
-    const form = node.querySelector(".card-fields");
-    const status = node.querySelector(".card-status");
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      setStatus(status, t("saving"));
-      try {
-        const payload = {
-          name: form.name.value,
-          setCode: form.setCode.value,
-          collectorNumber: form.collectorNumber.value,
-          quantity: form.quantity.value,
-        };
-        const response = await fetch(`/api/cards/${card.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotSave"));
-        fillCard(node, data.card);
-        setStatus(status, t("saved"), "ok");
-      } catch (err) {
-        setStatus(status, err.message, "err");
-      }
-    });
-
-    node.querySelector(".lookup-price").addEventListener("click", async () => {
-      const button = node.querySelector(".lookup-price");
-      button.disabled = true;
-      setStatus(status, t("lookingUpPrice"));
-      try {
-        const response = await fetch(`/api/cards/${card.id}/price`, { method: "POST" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotPrice"));
-        if (!data.found) {
-          setStatus(status, translateServerMessage(data.message) || t("noPrice"), "err");
-          return;
-        }
-        fillCard(node, data.card);
-        setStatus(status, t("priceSaved"), "ok");
-      } catch (err) {
-        setStatus(status, err.message, "err");
-      } finally {
-        button.disabled = false;
-      }
-    });
-
-    node.querySelector(".candidates").addEventListener("click", async (event) => {
-      const button = event.target.closest(".candidate");
-      if (!button) return;
-      button.disabled = true;
-      setStatus(status, t("confirming"));
-      try {
-        const response = await fetch(`/api/cards/${card.id}/confirm`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ catalogId: button.dataset.catalogId }),
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotConfirm"));
-        if (data.card && data.card.id !== card.id) {
-          await loadCatalog();
-        } else {
-          fillCard(node, data.card);
-        }
-        setStatus(status, t("matchConfirmed"), "ok");
-      } catch (err) {
-        button.disabled = false;
-        setStatus(status, err.message, "err");
-      }
-    });
-
-    const deleteButton = node.querySelector(".delete-card");
-    const confirmBox = node.querySelector(".delete-confirm");
-    const confirmDelete = node.querySelector(".confirm-delete");
-    const cancelDelete = node.querySelector(".cancel-delete");
-
-    deleteButton.addEventListener("click", () => {
-      confirmBox.hidden = false;
-      deleteButton.hidden = true;
-    });
-
-    cancelDelete.addEventListener("click", () => {
-      confirmBox.hidden = true;
-      deleteButton.hidden = false;
-    });
-
-    confirmDelete.addEventListener("click", async () => {
-      confirmDelete.disabled = true;
-      setStatus(status, t("deleting"));
-      try {
-        const response = await fetch(`/api/cards/${card.id}`, { method: "DELETE" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotDelete"));
-        await loadCatalog();
-        setStatus(catalogStatus, t("deleted"), "ok");
-      } catch (err) {
-        confirmDelete.disabled = false;
-        setStatus(status, err.message, "err");
-      }
-    });
-
-    cardGrid.append(node);
+    cardGrid.append(createCardNode(card));
   }
+}
+
+function upsertCatalogCard(card) {
+  if (!card || !card.id) return;
+  const index = catalogCards.findIndex((item) => item.id === card.id);
+  if (index === -1) {
+    catalogCards.unshift(card);
+    cardGrid.prepend(createCardNode(card));
+  } else {
+    catalogCards[index] = card;
+    const node = [...cardGrid.querySelectorAll("article.card")].find((item) => item.dataset.id === card.id);
+    if (node) fillCard(node, card);
+    else renderCards(catalogCards);
+  }
+  emptyState.hidden = catalogCards.length > 0;
+  updateCount(catalogCards.length);
+}
+
+async function readNdjson(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const flushLine = (line) => {
+    const text = line.trim();
+    if (text) onEvent(JSON.parse(text));
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let newline = buffer.indexOf("\n");
+    while (newline !== -1) {
+      flushLine(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf("\n");
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) flushLine(buffer);
 }
 
 async function loadCatalog() {
@@ -751,6 +830,9 @@ languageSelect.addEventListener("change", () => {
   localStorage.setItem(LANGUAGE_KEY, currentLanguage);
   applyStaticLanguage();
   renderCards(catalogCards);
+  if (uploadProgressState) {
+    showUploadProgress(uploadProgressState.done, uploadProgressState.total, uploadProgressState.name);
+  }
 });
 
 photoInput.addEventListener("change", () => {
@@ -782,25 +864,65 @@ uploadForm.addEventListener("submit", async (event) => {
     return;
   }
 
+  const files = [...photoInput.files];
   const body = new FormData();
-  for (const file of photoInput.files) {
+  for (const file of files) {
     body.append("photos", file);
   }
 
   uploadButton.disabled = true;
-  setStatus(uploadStatus, t("savingUpload"));
+  photoInput.disabled = true;
+  showUploadProgress(0, files.length, files[0] ? files[0].name : "");
   try {
-    const response = await fetch("/api/cards", { method: "POST", body });
-    const data = await response.json();
-    if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotUpload"));
+    const response = await fetch("/api/cards", {
+      method: "POST",
+      headers: { Accept: "application/x-ndjson" },
+      body,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(translateServerMessage(data.error) || t("couldNotUpload"));
+    }
+
+    let finished = 0;
+    let streamError = "";
+    await readNdjson(response, (event) => {
+      if (event.type === "start") {
+        showUploadProgress(0, event.total || files.length, files[0] ? files[0].name : "");
+        return;
+      }
+      if (event.type === "processing") {
+        showUploadProgress(event.done || 0, event.total || files.length, event.name || "");
+        return;
+      }
+      if (event.type === "card") {
+        if (event.card) upsertCatalogCard(event.card);
+        finished = event.done || finished + 1;
+        showUploadProgress(finished, event.total || files.length, event.name || event.originalName || "");
+        return;
+      }
+      if (event.type === "done") {
+        finished = event.done || finished;
+        return;
+      }
+      if (event.type === "error") {
+        streamError = translateServerMessage(event.error) || t("couldNotUpload");
+      }
+    });
+
+    if (streamError) throw new Error(streamError);
     photoInput.value = "";
-    const n = (data.cards || []).length;
+    hideUploadProgress();
+    const n = finished || files.length;
     setStatus(uploadStatus, n === 1 ? t("cardSaved") : t("cardsSaved", { n }), "ok");
     await loadCatalog();
   } catch (err) {
+    hideUploadProgress();
     setStatus(uploadStatus, err.message, "err");
+    await loadCatalog();
   } finally {
     uploadButton.disabled = false;
+    photoInput.disabled = false;
   }
 });
 

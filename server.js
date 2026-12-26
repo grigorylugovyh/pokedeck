@@ -221,6 +221,18 @@ function sendText(res, status, text) {
   res.end(text);
 }
 
+function wantsNdjson(req) {
+  return String(req.headers.accept || "").includes("application/x-ndjson");
+}
+
+function writeNdjson(res, payload) {
+  res.write(`${JSON.stringify(payload)}\n`);
+}
+
+function cardProgressName(card, fallback) {
+  return (card && (card.name || card.nameEn || card.nameZh)) || fallback || "";
+}
+
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -558,53 +570,117 @@ async function handleUpload(req, res) {
     return;
   }
 
+  for (const file of files) {
+    if (!isAllowedImage(file)) {
+      sendJson(res, 400, { error: "Only image files can be uploaded" });
+      return;
+    }
+    if (file.body.length > MAX_FILE_BYTES) {
+      sendJson(res, 400, { error: "The file is too large (maximum 25 MB)" });
+      return;
+    }
+  }
+
+  const stream = wantsNdjson(req);
   const saved = [];
+  const created = [];
+  let recordsStarted = false;
+
   try {
-    for (const file of files) {
-      if (!isAllowedImage(file)) {
-        throw Object.assign(new Error("Only image files can be uploaded"), { status: 400 });
+    if (stream) {
+      res.writeHead(201, {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      });
+      writeNdjson(res, { type: "start", done: 0, total: files.length });
+    }
+
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      const originalName = file.filename;
+      if (stream) {
+        writeNdjson(res, {
+          type: "processing",
+          done: index,
+          total: files.length,
+          index: index + 1,
+          name: originalName,
+        });
       }
-      if (file.body.length > MAX_FILE_BYTES) {
-        throw Object.assign(new Error("The file is too large (maximum 25 MB)"), { status: 400 });
-      }
+
       const ext = extensionFor(file) || ".jpg";
       const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
       fs.writeFileSync(path.join(PHOTOS_DIR, filename), file.body);
-      saved.push({ filename, originalName: file.filename });
-    }
+      saved.push({ filename, originalName });
 
-    const now = new Date().toISOString();
-    const createdIds = await withRecords(async () => {
-      const records = readRecords();
-      const ids = [];
-      for (const file of saved) {
+      const now = new Date().toISOString();
+      const id = await withRecords(async () => {
+        const records = readRecords();
         const card = {
           id: crypto.randomUUID(),
-          photo: file.filename,
-          originalName: file.originalName,
+          photo: filename,
+          originalName,
           createdAt: now,
           updatedAt: now,
           ...emptyCardFields(),
         };
         records.push(card);
-        ids.push(card.id);
-      }
-      writeRecords(records);
-      return ids;
-    });
+        writeRecords(records);
+        return card.id;
+      });
+      recordsStarted = true;
 
-    const created = [];
-    for (const id of createdIds) {
       const identified = await identifyCardById(id);
       const card = identified ? await mergeIdentifiedDuplicate(identified.id) : null;
-      if (card) created.push(publicCard(card));
+      if (card) {
+        const published = publicCard(card);
+        created.push(published);
+        if (stream) {
+          writeNdjson(res, {
+            type: "card",
+            done: index + 1,
+            total: files.length,
+            index: index + 1,
+            name: cardProgressName(published, originalName),
+            originalName,
+            merged: published.id !== id,
+            card: published,
+          });
+        }
+      } else if (stream) {
+        writeNdjson(res, {
+          type: "card",
+          done: index + 1,
+          total: files.length,
+          index: index + 1,
+          name: originalName,
+          originalName,
+          merged: false,
+          card: null,
+        });
+      }
     }
-    sendJson(res, 201, { cards: created });
+
+    if (stream) {
+      writeNdjson(res, { type: "done", done: files.length, total: files.length, cards: created });
+      res.end();
+    } else {
+      sendJson(res, 201, { cards: created });
+    }
   } catch (err) {
-    for (const file of saved) {
-      fs.rmSync(path.join(PHOTOS_DIR, file.filename), { force: true });
+    if (!recordsStarted) {
+      for (const file of saved) {
+        fs.rmSync(path.join(PHOTOS_DIR, file.filename), { force: true });
+      }
     }
-    sendJson(res, err.status || 500, { error: err.message || "Could not save the photo" });
+    const message = err.message || "Could not save the photo";
+    if (stream && res.headersSent) {
+      writeNdjson(res, { type: "error", error: message, done: created.length, total: files.length, cards: created });
+      res.end();
+    } else {
+      sendJson(res, err.status || 500, { error: message });
+    }
   }
 }
 

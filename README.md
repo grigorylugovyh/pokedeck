@@ -35,6 +35,7 @@ These files stay on disk after a restart. The `data/` folder is not committed to
 ## What the app can do
 
 - Upload one or more photos
+- While photos are being added, the page shows how many are done out of the total and which card is being processed. Each card appears in the catalog as soon as it is identified and saved
 - If a newly identified card is already in the collection, increase its quantity instead of adding a second record. Match on the same catalog id, or the same set code and collector number when both are known. Do not merge an uncertain upload
 - Identify the card automatically and save the English name, Chinese name, set code, number, and other CardDex fields
 - Show the card name in the selected language when a translation exists. If CardDex has no translated set name, keep the original set name
