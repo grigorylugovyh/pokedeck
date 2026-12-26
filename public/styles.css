@@ -223,6 +223,17 @@ button.cancel-delete {
   color: var(--muted);
 }
 
+.chinese-name {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.chinese-name[hidden],
+.chinese-set[hidden] {
+  display: none;
+}
+
 .card-fields input {
   width: 100%;
   border: 1px solid var(--line);

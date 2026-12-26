@@ -38,10 +38,12 @@ function matchLabel(card) {
 }
 
 function fillMeta(article, card) {
-  for (const field of ["setName", "nameEn", "hp", "types", "rarity", "artist", "regulationMark"]) {
+  for (const field of ["setName", "setNameZh", "hp", "types", "rarity", "artist", "regulationMark"]) {
     const el = article.querySelector(`[data-field="${field}"]`);
-    el.textContent = card[field] || "—";
+    if (el) el.textContent = card[field] || "—";
   }
+  const chineseSet = article.querySelector(".chinese-set");
+  chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
 }
 
 function fillCard(article, card) {
@@ -57,6 +59,14 @@ function fillCard(article, card) {
   ownerWrap.hidden = !card.catalogImageUrl;
 
   article.querySelector('[name="name"]').value = card.name || "";
+  const chineseName = article.querySelector(".chinese-name");
+  if (card.nameZh && card.nameZh !== card.name) {
+    chineseName.hidden = false;
+    chineseName.textContent = `Китайское название: ${card.nameZh}`;
+  } else {
+    chineseName.hidden = true;
+    chineseName.textContent = "";
+  }
   article.querySelector('[name="setCode"]').value = card.setCode || "";
   article.querySelector('[name="collectorNumber"]').value = card.collectorNumber || "";
   article.querySelector('[name="quantity"]').value = String(card.quantity || 1);
@@ -79,7 +89,7 @@ function fillCard(article, card) {
       button.type = "button";
       button.className = "candidate";
       button.dataset.catalogId = candidate.id;
-      const label = [candidate.name, candidate.setCode, candidate.collectorNumber].filter(Boolean).join(" · ");
+      const label = [candidate.nameEn || candidate.name, candidate.setCode, candidate.collectorNumber].filter(Boolean).join(" · ");
       button.textContent = `Подтвердить: ${label}`;
       box.append(button);
     }

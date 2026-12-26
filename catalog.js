@@ -66,6 +66,42 @@ function createCatalog(options) {
     return String(setId || "").replace(/^zh-cn-/, "");
   }
 
+  function looksLatinName(value) {
+    const text = String(value || "").trim();
+    return Boolean(text) && !/[\u4e00-\u9fff]/.test(text);
+  }
+
+  function englishSetName(row) {
+    if (!row) return "";
+    const candidates = [row.name_en, row.nameEn, row.english_name, row.localized_name];
+    if (Array.isArray(row.translations)) {
+      for (const item of row.translations) {
+        if (!item) continue;
+        if (typeof item === "string") candidates.push(item);
+        else candidates.push(item.en, item.name_en, item.name);
+      }
+    }
+    for (const value of candidates) {
+      if (looksLatinName(value)) return String(value).trim();
+    }
+    return "";
+  }
+
+  function applyEnglishDisplay(record, sets) {
+    const chineseName = record.nameZh || (!looksLatinName(record.name) ? record.name : "") || "";
+    if (chineseName) record.nameZh = chineseName;
+    if (record.nameEn) record.name = record.nameEn;
+    else if (chineseName) record.name = chineseName;
+
+    const set = (sets || []).find((item) => item.code === record.setCode || item.id === `zh-cn-${record.setCode}`);
+    const chineseSet = record.setNameZh || record.setName || (set && set.name) || "";
+    if (chineseSet) record.setNameZh = chineseSet;
+    const englishSet = (set && set.nameEn) || record.setNameEn || "";
+    record.setNameEn = englishSet;
+    record.setName = englishSet || chineseSet;
+    return record;
+  }
+
   function padNumber(value) {
     const digits = String(value || "").replace(/\D/g, "");
     if (!digits) return "";
@@ -151,7 +187,12 @@ function createCatalog(options) {
     if (fs.existsSync(setsFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(setsFile, "utf8"));
-        if (parsed && Array.isArray(parsed.sets) && Date.now() - parsed.savedAt < SETS_TTL_MS) {
+        if (
+          parsed &&
+          Array.isArray(parsed.sets) &&
+          Date.now() - parsed.savedAt < SETS_TTL_MS &&
+          parsed.sets.every((set) => Object.prototype.hasOwnProperty.call(set, "nameEn"))
+        ) {
           setsCache = parsed;
           return parsed.sets;
         }
@@ -164,6 +205,7 @@ function createCatalog(options) {
     const sets = rows.map((row) => ({
       id: row.id,
       name: row.name || "",
+      nameEn: englishSetName(row),
       code: setCodeFromId(row.id),
       officialCards: row.official_cards == null ? null : Number(row.official_cards),
     }));
@@ -309,10 +351,12 @@ function createCatalog(options) {
   function candidateView(card) {
     return {
       id: card.id,
-      name: card.name || "",
+      name: card.name_en || card.name || "",
+      nameZh: card.name || "",
       nameEn: card.name_en || "",
       setCode: setCodeFromId(card.set_id),
       setName: card.set_name || "",
+      setNameZh: card.set_name || "",
       collectorNumber: card.number || "",
       hp: card.hp == null ? "" : String(card.hp),
       artist: card.artist || "",
@@ -371,10 +415,13 @@ function createCatalog(options) {
 
   async function applyCatalogCard(record, catalogCard) {
     const image = await cacheImage(catalogCard);
-    record.name = catalogCard.name || "";
+    const sets = await loadSets();
+    record.nameZh = catalogCard.name || "";
     record.nameEn = catalogCard.name_en || "";
+    record.name = record.nameEn || record.nameZh;
     record.setCode = setCodeFromId(catalogCard.set_id);
-    record.setName = catalogCard.set_name || "";
+    record.setNameZh = catalogCard.set_name || "";
+    applyEnglishDisplay(record, sets);
     record.collectorNumber = catalogCard.number || "";
     record.hp = catalogCard.hp == null ? "" : String(catalogCard.hp);
     record.types = Array.isArray(catalogCard.types) ? catalogCard.types.join(", ") : "";
@@ -487,7 +534,12 @@ function createCatalog(options) {
     if (!set) return record;
     const full = await getCard(`zh-cn-${set.code}-${number}`);
     if (!full) return record;
-    if (record.name && normalizeText(record.name) !== normalizeText(full.name) && record.name !== full.name_en) {
+    if (
+      record.name &&
+      normalizeText(record.name) !== normalizeText(full.name) &&
+      record.name !== full.name_en &&
+      normalizeText(record.name) !== normalizeText(record.nameZh)
+    ) {
       return markUncertain(record, "needs_confirmation", "Введённое название не совпало с картой этого набора и номера.", [full]);
     }
     return applyCatalogCard(record, full);
@@ -517,6 +569,8 @@ function createCatalog(options) {
     identifyRecord,
     lookupManual,
     confirmCandidate,
+    applyEnglishDisplay,
+    loadSets,
     imagePath,
     stop,
     imagesDir,

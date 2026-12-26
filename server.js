@@ -103,10 +103,13 @@ function publicCard(card) {
     photoUrl: `/photos/${encodeURIComponent(card.photo)}`,
     catalogImageUrl: catalogImage ? `/catalog-images/${encodeURIComponent(catalogImage)}` : "",
     displayImageUrl: catalogImage ? `/catalog-images/${encodeURIComponent(catalogImage)}` : `/photos/${encodeURIComponent(card.photo)}`,
-    name: card.name || "",
+    name: card.nameEn || card.name || "",
+    nameZh: card.nameZh || (card.nameEn && card.name && card.name !== card.nameEn ? card.name : ""),
     nameEn: card.nameEn || "",
     setCode: card.setCode || "",
-    setName: card.setName || "",
+    setName: card.setNameEn || card.setNameZh || card.setName || "",
+    setNameZh: card.setNameZh || card.setName || "",
+    setNameEn: card.setNameEn || "",
     collectorNumber: card.collectorNumber || "",
     quantity: card.quantity || 1,
     hp: card.hp || "",
@@ -254,9 +257,12 @@ function serveNamedFile(res, dir, filename, missingText) {
 function emptyCardFields() {
   return {
     name: "",
+    nameZh: "",
     nameEn: "",
     setCode: "",
     setName: "",
+    setNameZh: "",
+    setNameEn: "",
     collectorNumber: "",
     quantity: 1,
     hp: "",
@@ -295,12 +301,44 @@ async function identifyCardById(id) {
   });
 }
 
+async function applyEnglishNames() {
+  const sets = await catalog.loadSets();
+  await withRecords(async () => {
+    const records = readRecords();
+    let changed = false;
+    for (const card of records) {
+      if (card.matchStatus !== "matched") continue;
+      const before = JSON.stringify({
+        name: card.name,
+        nameZh: card.nameZh,
+        setName: card.setName,
+        setNameZh: card.setNameZh,
+        setNameEn: card.setNameEn,
+      });
+      catalog.applyEnglishDisplay(card, sets);
+      const after = JSON.stringify({
+        name: card.name,
+        nameZh: card.nameZh,
+        setName: card.setName,
+        setNameZh: card.setNameZh,
+        setNameEn: card.setNameEn,
+      });
+      if (before !== after) {
+        card.updatedAt = new Date().toISOString();
+        changed = true;
+      }
+    }
+    if (changed) writeRecords(records);
+  });
+}
+
 async function backfillCollection() {
   const records = readRecords();
   const pending = records.filter((card) => card.matchStatus !== "matched" && card.matchStatus !== "needs_confirmation");
   for (const card of pending) {
     await identifyCardById(card.id);
   }
+  await applyEnglishNames();
 }
 
 async function handleUpload(req, res) {
@@ -400,7 +438,8 @@ async function handlePatch(req, res, id) {
       if (index === -1) return null;
       const current = records[index];
       const identityChanged =
-        (Object.prototype.hasOwnProperty.call(payload, "name") && sanitizeText(payload.name, 200) !== (current.name || "")) ||
+        (Object.prototype.hasOwnProperty.call(payload, "name") &&
+          sanitizeText(payload.name, 200) !== (current.nameEn || current.name || "")) ||
         (Object.prototype.hasOwnProperty.call(payload, "setCode") && sanitizeText(payload.setCode, 40) !== (current.setCode || "")) ||
         (Object.prototype.hasOwnProperty.call(payload, "collectorNumber") &&
           sanitizeText(payload.collectorNumber, 40) !== (current.collectorNumber || ""));
@@ -415,8 +454,11 @@ async function handlePatch(req, res, id) {
       if (identityChanged) {
         current.catalogId = "";
         current.catalogImage = "";
+        current.nameZh = "";
         current.nameEn = "";
         current.setName = "";
+        current.setNameZh = "";
+        current.setNameEn = "";
         current.hp = "";
         current.types = "";
         current.rarity = "";
@@ -653,6 +695,9 @@ async function start() {
 
   backfillCollection().catch((err) => {
     console.error(`Не удалось заполнить каталог: ${err.message}`);
+  });
+  applyEnglishNames().catch((err) => {
+    console.error(`Не удалось показать английские названия: ${err.message}`);
   });
 }
 
