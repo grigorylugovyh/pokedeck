@@ -11,7 +11,7 @@
       <div>
         <p class="eyebrow">Личная коллекция</p>
         <h1>Pokémon TCG</h1>
-        <p class="lead">Загрузите фото карт с телефона или компьютера и заполните поля карточки.</p>
+        <p class="lead">Загрузите фото карт. Название, набор, номер и изображение из каталога заполняются автоматически, ваше фото сохраняется.</p>
       </div>
       <p id="count" class="count">0 карт</p>
     </header>
@@ -19,7 +19,7 @@
     <main>
       <section class="upload-panel" aria-labelledby="upload-title">
         <h2 id="upload-title">Загрузка фото</h2>
-        <p>Можно выбрать сразу несколько снимков. Каждое фото сохраняется вместе с записью коллекции.</p>
+        <p>Можно выбрать сразу несколько снимков. Если карту нельзя определить уверенно, запись останется в коллекции, и её можно подтвердить вручную.</p>
         <form id="upload-form">
           <label class="dropzone" id="dropzone">
             <input id="photo-input" name="photos" type="file" accept="image/*" multiple />
@@ -46,7 +46,12 @@
     <template id="card-template">
       <article class="card">
         <img class="card-photo" alt="" />
+        <div class="owner-photo-wrap">
+          <img class="owner-photo" alt="" />
+          <span>Ваше фото</span>
+        </div>
         <form class="card-fields">
+          <p class="match-status"></p>
           <label>
             Название
             <input name="name" type="text" maxlength="200" autocomplete="off" />
@@ -63,6 +68,16 @@
             Количество
             <input name="quantity" type="number" min="1" max="9999" step="1" />
           </label>
+          <dl class="card-meta">
+            <div><dt>Набор</dt><dd data-field="setName"></dd></div>
+            <div><dt>Английское название</dt><dd data-field="nameEn"></dd></div>
+            <div><dt>HP</dt><dd data-field="hp"></dd></div>
+            <div><dt>Тип</dt><dd data-field="types"></dd></div>
+            <div><dt>Редкость</dt><dd data-field="rarity"></dd></div>
+            <div><dt>Художник</dt><dd data-field="artist"></dd></div>
+            <div><dt>Метка регуляции</dt><dd data-field="regulationMark"></dd></div>
+          </dl>
+          <div class="candidates" hidden></div>
           <div class="card-actions">
             <button type="submit">Сохранить</button>
             <button type="button" class="danger delete-card">Удалить</button>

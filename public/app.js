@@ -9,6 +9,8 @@ const countEl = document.getElementById("count");
 const catalogStatus = document.getElementById("catalog-status");
 const cardTemplate = document.getElementById("card-template");
 
+let pollTimer = 0;
+
 function setStatus(el, message, kind) {
   el.textContent = message || "";
   el.classList.toggle("ok", kind === "ok");
@@ -27,15 +29,61 @@ function updateCount(n) {
   countEl.textContent = `${n} ${cardsWord(n)}`;
 }
 
+function matchLabel(card) {
+  if (card.matchStatus === "matched") return "Определена по каталогу CardDex";
+  if (card.matchStatus === "needs_confirmation") return card.matchNote || "Нужно подтвердить совпадение";
+  if (card.matchStatus === "pending") return "Определяем карту…";
+  if (card.matchStatus === "unmatched") return card.matchNote || "Карту нужно указать вручную";
+  return card.matchNote || "";
+}
+
+function fillMeta(article, card) {
+  for (const field of ["setName", "nameEn", "hp", "types", "rarity", "artist", "regulationMark"]) {
+    const el = article.querySelector(`[data-field="${field}"]`);
+    el.textContent = card[field] || "—";
+  }
+}
+
 function fillCard(article, card) {
   article.dataset.id = card.id;
   const img = article.querySelector(".card-photo");
-  img.src = card.photoUrl;
-  img.alt = card.name ? `Фото карты ${card.name}` : "Фото карты";
+  img.src = card.displayImageUrl || card.photoUrl;
+  img.alt = card.name ? `Карта ${card.name}` : "Фото карты";
+
+  const ownerWrap = article.querySelector(".owner-photo-wrap");
+  const ownerImg = article.querySelector(".owner-photo");
+  ownerImg.src = card.photoUrl;
+  ownerImg.alt = "Загруженное фото карты";
+  ownerWrap.hidden = !card.catalogImageUrl;
+
   article.querySelector('[name="name"]').value = card.name || "";
   article.querySelector('[name="setCode"]').value = card.setCode || "";
   article.querySelector('[name="collectorNumber"]').value = card.collectorNumber || "";
   article.querySelector('[name="quantity"]').value = String(card.quantity || 1);
+
+  const matchStatus = article.querySelector(".match-status");
+  matchStatus.textContent = matchLabel(card);
+  matchStatus.dataset.status = card.matchStatus || "";
+  fillMeta(article, card);
+
+  const box = article.querySelector(".candidates");
+  box.replaceChildren();
+  const candidates = card.candidates || [];
+  box.hidden = candidates.length === 0;
+  if (candidates.length) {
+    const title = document.createElement("p");
+    title.textContent = "Возможные совпадения";
+    box.append(title);
+    for (const candidate of candidates) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "candidate";
+      button.dataset.catalogId = candidate.id;
+      const label = [candidate.name, candidate.setCode, candidate.collectorNumber].filter(Boolean).join(" · ");
+      button.textContent = `Подтвердить: ${label}`;
+      box.append(button);
+    }
+  }
 }
 
 function renderCards(cards) {
@@ -69,6 +117,27 @@ function renderCards(cards) {
         fillCard(node, data.card);
         setStatus(status, "Сохранено", "ok");
       } catch (err) {
+        setStatus(status, err.message, "err");
+      }
+    });
+
+    node.querySelector(".candidates").addEventListener("click", async (event) => {
+      const button = event.target.closest(".candidate");
+      if (!button) return;
+      button.disabled = true;
+      setStatus(status, "Подтверждение…");
+      try {
+        const response = await fetch(`/api/cards/${card.id}/confirm`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ catalogId: button.dataset.catalogId }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось подтвердить карту");
+        fillCard(node, data.card);
+        setStatus(status, "Совпадение подтверждено", "ok");
+      } catch (err) {
+        button.disabled = false;
         setStatus(status, err.message, "err");
       }
     });
@@ -113,8 +182,16 @@ async function loadCatalog() {
     const response = await fetch("/api/cards");
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Не удалось открыть каталог");
-    renderCards(data.cards || []);
-    setStatus(catalogStatus, "");
+    const cards = data.cards || [];
+    renderCards(cards);
+    const pending = cards.some((card) => !card.matchStatus || card.matchStatus === "pending");
+    if (pending) {
+      setStatus(catalogStatus, "Заполняем карточки по каталогу…");
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(loadCatalog, 1500);
+    } else {
+      setStatus(catalogStatus, "");
+    }
   } catch (err) {
     setStatus(catalogStatus, err.message, "err");
   }
@@ -155,14 +232,14 @@ uploadForm.addEventListener("submit", async (event) => {
   }
 
   uploadButton.disabled = true;
-  setStatus(uploadStatus, "Сохранение фото…");
+  setStatus(uploadStatus, "Сохранение и определение карты…");
   try {
     const response = await fetch("/api/cards", { method: "POST", body });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Не удалось загрузить фото");
     photoInput.value = "";
     const n = (data.cards || []).length;
-    setStatus(uploadStatus, n === 1 ? "Фото сохранено" : `Сохранено фото: ${n}`, "ok");
+    setStatus(uploadStatus, n === 1 ? "Карта сохранена" : `Сохранено карт: ${n}`, "ok");
     await loadCatalog();
   } catch (err) {
     setStatus(uploadStatus, err.message, "err");

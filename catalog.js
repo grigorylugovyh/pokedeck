@@ -1,0 +1,526 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const { spawn } = require("child_process");
+
+const CATALOG = "zh-cn";
+const API_BASE = "https://api.carddex.dev";
+const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MINUTE_LIMIT = 28;
+
+const STOP_NAMES = new Set([
+  "基础",
+  "特性",
+  "抗性",
+  "弱点",
+  "撤退",
+  "物品",
+  "训练家",
+  "支援者",
+  "竞技场",
+  "宝可梦",
+  "进化",
+  "一阶进化",
+  "二阶进化",
+  "1阶进化",
+  "2阶进化",
+  "1阶价进化",
+]);
+
+function createCatalog(options) {
+  const dataDir = options.dataDir;
+  const cacheDir = path.join(dataDir, "cache");
+  const setsFile = path.join(cacheDir, "sets-zh-cn.json");
+  const cardsDir = path.join(cacheDir, "cards");
+  const imagesDir = path.join(dataDir, "catalog-images");
+  const workerPath = options.workerPath;
+  const pythonBin = options.pythonBin || resolvePython();
+
+  let setsCache = null;
+  let worker = null;
+  let workerReady = null;
+  let workerBuffer = "";
+  const workerWaiters = [];
+  const requestTimes = [];
+  let apiChain = Promise.resolve();
+
+  function ensureDirs() {
+    fs.mkdirSync(cacheDir, { recursive: true });
+    fs.mkdirSync(cardsDir, { recursive: true });
+    fs.mkdirSync(imagesDir, { recursive: true });
+  }
+
+  function resolvePython() {
+    const local = process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "Programs", "Python", "Python313", "python.exe")
+      : "";
+    if (process.env.POKEDECK_PYTHON && fs.existsSync(process.env.POKEDECK_PYTHON)) {
+      return process.env.POKEDECK_PYTHON;
+    }
+    if (local && fs.existsSync(local)) return local;
+    return "python";
+  }
+
+  function setCodeFromId(setId) {
+    return String(setId || "").replace(/^zh-cn-/, "");
+  }
+
+  function padNumber(value) {
+    const digits = String(value || "").replace(/\D/g, "");
+    if (!digits) return "";
+    return digits.padStart(3, "0");
+  }
+
+  function normalizeText(value) {
+    return String(value || "")
+      .replace(/\s+/g, "")
+      .replace(/[|｜]/g, "")
+      .toLowerCase();
+  }
+
+  function levenshtein(a, b) {
+    const s = String(a);
+    const t = String(b);
+    const rows = Array.from({ length: s.length + 1 }, () => new Array(t.length + 1).fill(0));
+    for (let i = 0; i <= s.length; i += 1) rows[i][0] = i;
+    for (let j = 0; j <= t.length; j += 1) rows[0][j] = j;
+    for (let i = 1; i <= s.length; i += 1) {
+      for (let j = 1; j <= t.length; j += 1) {
+        const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+        rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      }
+    }
+    return rows[s.length][t.length];
+  }
+
+  function confuse(code) {
+    return String(code || "")
+      .toUpperCase()
+      .replace(/Т/g, "T")
+      .replace(/О/g, "O")
+      .replace(/[IL]/g, "1")
+      .replace(/T/g, "7")
+      .replace(/B/g, "6")
+      .replace(/S/g, "5")
+      .replace(/O/g, "0");
+  }
+
+  async function waitForRateLimit() {
+    const now = Date.now();
+    while (requestTimes.length && now - requestTimes[0] > 60_000) requestTimes.shift();
+    if (requestTimes.length >= MINUTE_LIMIT) {
+      const waitMs = 60_000 - (now - requestTimes[0]) + 50;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      return waitForRateLimit();
+    }
+    requestTimes.push(Date.now());
+  }
+
+  async function apiGet(pathname) {
+    const run = apiChain.then(async () => {
+      await waitForRateLimit();
+      const response = await fetch(`${API_BASE}${pathname}`, {
+        headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (response.status === 429) {
+        const retry = Number(response.headers.get("Retry-After") || "60");
+        await new Promise((resolve) => setTimeout(resolve, Math.max(1, retry) * 1000));
+        const retryResponse = await fetch(`${API_BASE}${pathname}`, {
+          headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
+          signal: AbortSignal.timeout(20000),
+        });
+        if (retryResponse.status === 404) return null;
+        if (!retryResponse.ok) throw new Error(`CardDex ответил ${retryResponse.status}`);
+        return retryResponse.json();
+      }
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        throw new Error(`CardDex ответил ${response.status}`);
+      }
+      return response.json();
+    });
+    apiChain = run.catch(() => {});
+    return run;
+  }
+
+  async function loadSets() {
+    ensureDirs();
+    if (setsCache && Date.now() - setsCache.savedAt < SETS_TTL_MS) return setsCache.sets;
+    if (fs.existsSync(setsFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(setsFile, "utf8"));
+        if (parsed && Array.isArray(parsed.sets) && Date.now() - parsed.savedAt < SETS_TTL_MS) {
+          setsCache = parsed;
+          return parsed.sets;
+        }
+      } catch (_err) {
+        // Refresh a broken cache from CardDex.
+      }
+    }
+    const payload = await apiGet(`/v1/sets?catalog=${CATALOG}`);
+    const rows = Array.isArray(payload && payload.data) ? payload.data : [];
+    const sets = rows.map((row) => ({
+      id: row.id,
+      name: row.name || "",
+      code: setCodeFromId(row.id),
+      officialCards: row.official_cards == null ? null : Number(row.official_cards),
+    }));
+    setsCache = { savedAt: Date.now(), sets };
+    fs.writeFileSync(setsFile, `${JSON.stringify(setsCache, null, 2)}\n`, "utf8");
+    return sets;
+  }
+
+  function cardCachePath(id) {
+    return path.join(cardsDir, `${id}.json`);
+  }
+
+  async function getCard(id) {
+    if (!id) return null;
+    ensureDirs();
+    const cached = cardCachePath(id);
+    if (fs.existsSync(cached)) {
+      try {
+        return JSON.parse(fs.readFileSync(cached, "utf8"));
+      } catch (_err) {
+        // Fetch again if the cache file is unreadable.
+      }
+    }
+    const payload = await apiGet(`/v1/cards/${encodeURIComponent(id)}`);
+    const card = payload && (payload.data || payload);
+    if (!card || !card.id) return null;
+    fs.writeFileSync(cached, `${JSON.stringify(card, null, 2)}\n`, "utf8");
+    return card;
+  }
+
+  async function searchCards(params) {
+    const query = new URLSearchParams({ catalog: CATALOG, pageSize: "50" });
+    for (const [key, value] of Object.entries(params)) {
+      if (value) query.set(key, value);
+    }
+    const payload = await apiGet(`/v1/cards?${query.toString()}`);
+    return Array.isArray(payload && payload.data) ? payload.data : [];
+  }
+
+  function startWorker() {
+    if (workerReady) return workerReady;
+    workerReady = new Promise((resolve, reject) => {
+      worker = spawn(pythonBin, ["-u", workerPath], {
+        cwd: path.dirname(workerPath),
+        env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      worker.stdout.setEncoding("utf8");
+      worker.stderr.setEncoding("utf8");
+      worker.stdout.on("data", (chunk) => {
+        workerBuffer += chunk;
+        let idx;
+        while ((idx = workerBuffer.indexOf("\n")) !== -1) {
+          const line = workerBuffer.slice(0, idx).trim();
+          workerBuffer = workerBuffer.slice(idx + 1);
+          if (!line) continue;
+          let parsed;
+          try {
+            parsed = JSON.parse(line);
+          } catch (_err) {
+            parsed = { ok: false, error: "Некорректный ответ распознавания", lines: [] };
+          }
+          if (parsed.ready) {
+            resolve();
+            continue;
+          }
+          const waiter = workerWaiters.shift();
+          if (waiter) waiter.resolve(parsed);
+        }
+      });
+      worker.stderr.on("data", () => {});
+      worker.on("error", (err) => {
+        workerReady = null;
+        reject(err);
+        while (workerWaiters.length) workerWaiters.shift().reject(err);
+      });
+      worker.on("exit", () => {
+        worker = null;
+        workerReady = null;
+        while (workerWaiters.length) {
+          workerWaiters.shift().resolve({ ok: false, error: "Распознавание остановилось", lines: [] });
+        }
+      });
+    });
+    return workerReady;
+  }
+
+  async function ocrPhoto(photoPath) {
+    try {
+      await startWorker();
+    } catch (err) {
+      return { ok: false, error: err.message || "Не удалось запустить распознавание", lines: [] };
+    }
+    return new Promise((resolve, reject) => {
+      workerWaiters.push({ resolve, reject });
+      worker.stdin.write(`${JSON.stringify({ path: photoPath })}\n`);
+    });
+  }
+
+  function parseOcr(lines, sets) {
+    const texts = (lines || []).map((line) => line.text || "");
+    const joined = texts.join("\n");
+    const compact = joined.replace(/\s+/g, "");
+    const numberMatch = /(\d{1,3})\s*[\/／]\s*(\d{2,3})/.exec(joined);
+    const names = [];
+    for (const text of texts) {
+      const cleaned = String(text).replace(/\s+/g, "");
+      if (!/^[\u4e00-\u9fff]{2,12}$/.test(cleaned)) continue;
+      if (STOP_NAMES.has(cleaned)) continue;
+      if (cleaned.includes("全国") || cleaned.includes("宝可梦") || cleaned.includes("身高") || cleaned.includes("体重")) {
+        continue;
+      }
+      if (!names.includes(cleaned)) names.push(cleaned);
+    }
+
+    const exactSets = sets.filter((set) => compact.toUpperCase().includes(set.code.toUpperCase()));
+    const tokens = joined.toUpperCase().match(/[A-Z0-9.]{3,12}/g) || [];
+    const fuzzySets = [];
+    for (const token of tokens) {
+      for (const set of sets) {
+        const code = set.code.toUpperCase();
+        const tokenNorm = token.replace(/[^A-Z0-9.]/g, "");
+        if (!tokenNorm || tokenNorm === code) continue;
+        const close =
+          levenshtein(tokenNorm, code) <= 1 ||
+          levenshtein(confuse(tokenNorm), confuse(code)) <= 1 ||
+          code.endsWith(tokenNorm) ||
+          tokenNorm.endsWith(code);
+        if (close && !fuzzySets.some((item) => item.id === set.id)) fuzzySets.push(set);
+      }
+    }
+
+    return {
+      text: joined,
+      names,
+      number: numberMatch ? padNumber(numberMatch[1]) : "",
+      setTotal: numberMatch ? Number(numberMatch[2]) : null,
+      exactSets,
+      fuzzySets,
+    };
+  }
+
+  function candidateView(card) {
+    return {
+      id: card.id,
+      name: card.name || "",
+      nameEn: card.name_en || "",
+      setCode: setCodeFromId(card.set_id),
+      setName: card.set_name || "",
+      collectorNumber: card.number || "",
+      hp: card.hp == null ? "" : String(card.hp),
+      artist: card.artist || "",
+      imageUrl: (card.images && card.images[0] && card.images[0].small_url) || card.image_url || "",
+    };
+  }
+
+  function uniqueById(cards) {
+    const seen = new Set();
+    const out = [];
+    for (const card of cards) {
+      if (!card || !card.id || seen.has(card.id)) continue;
+      seen.add(card.id);
+      out.push(card);
+    }
+    return out;
+  }
+
+  function filterByNumber(cards, number) {
+    if (!number) return cards;
+    return cards.filter((card) => padNumber(card.number) === number);
+  }
+
+  function filterBySets(cards, sets) {
+    if (!sets.length) return cards;
+    const ids = new Set(sets.map((set) => set.id));
+    const filtered = cards.filter((card) => ids.has(card.set_id));
+    return filtered.length ? filtered : cards;
+  }
+
+  function filterByTotal(cards, sets, total) {
+    if (!total) return cards;
+    const matchingSets = sets.filter((set) => set.officialCards === total);
+    if (!matchingSets.length) return cards;
+    return filterBySets(cards, matchingSets);
+  }
+
+  async function cacheImage(card) {
+    ensureDirs();
+    const remote =
+      (card.images && card.images[0] && (card.images[0].large_url || card.images[0].small_url)) || card.image_url || "";
+    if (!remote) return "";
+    const filename = `${card.id}.webp`;
+    const dest = path.join(imagesDir, filename);
+    if (!fs.existsSync(dest)) {
+      const response = await fetch(remote, {
+        headers: { "User-Agent": "pokedeck-local" },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) return "";
+      const buffer = Buffer.from(await response.arrayBuffer());
+      fs.writeFileSync(dest, buffer);
+    }
+    return filename;
+  }
+
+  async function applyCatalogCard(record, catalogCard) {
+    const image = await cacheImage(catalogCard);
+    record.name = catalogCard.name || "";
+    record.nameEn = catalogCard.name_en || "";
+    record.setCode = setCodeFromId(catalogCard.set_id);
+    record.setName = catalogCard.set_name || "";
+    record.collectorNumber = catalogCard.number || "";
+    record.hp = catalogCard.hp == null ? "" : String(catalogCard.hp);
+    record.types = Array.isArray(catalogCard.types) ? catalogCard.types.join(", ") : "";
+    record.rarity = catalogCard.rarity || "";
+    record.artist = catalogCard.artist || "";
+    record.regulationMark = catalogCard.regulation_mark || "";
+    record.supertype = catalogCard.supertype || "";
+    record.catalogId = catalogCard.id;
+    record.catalogImage = image;
+    record.matchStatus = "matched";
+    record.matchNote = "";
+    record.candidates = [];
+    record.updatedAt = new Date().toISOString();
+    return record;
+  }
+
+  function markUncertain(record, status, note, candidates) {
+    record.matchStatus = status;
+    record.matchNote = note;
+    record.candidates = (candidates || []).slice(0, 8).map(candidateView);
+    record.updatedAt = new Date().toISOString();
+    return record;
+  }
+
+  async function identifyRecord(record, photoPath) {
+    const sets = await loadSets();
+    const ocr = await ocrPhoto(photoPath);
+    const parsed = parseOcr(ocr.ok ? ocr.lines : [], sets);
+    record.ocrText = parsed.text.slice(0, 2000);
+
+    if (!ocr.ok) {
+      return markUncertain(record, "unmatched", ocr.error || "Не удалось прочитать фото", []);
+    }
+
+    let found = [];
+    for (const name of parsed.names.slice(0, 4)) {
+      const rows = await searchCards({ name });
+      const exact = rows.filter((card) => card.name === name || normalizeText(parsed.text).includes(normalizeText(card.name)));
+      if (exact.length) {
+        found = exact;
+        break;
+      }
+    }
+
+    if (found.length) {
+      let narrowed = filterByNumber(found, parsed.number);
+      if (parsed.number && narrowed.length === 0) {
+        return markUncertain(
+          record,
+          "needs_confirmation",
+          "Название нашлось в каталоге, но номер на фото с ним не совпал.",
+          found
+        );
+      }
+      if (!narrowed.length) narrowed = found;
+      if (narrowed.length > 1 && parsed.exactSets.length) narrowed = filterBySets(narrowed, parsed.exactSets);
+      if (narrowed.length > 1) narrowed = filterByTotal(narrowed, sets, parsed.setTotal);
+      if (narrowed.length > 1 && parsed.fuzzySets.length) {
+        const fuzzy = filterBySets(narrowed, parsed.fuzzySets);
+        if (fuzzy.length === 1) narrowed = fuzzy;
+      }
+      narrowed = uniqueById(narrowed);
+      if (narrowed.length === 1) {
+        const full = (await getCard(narrowed[0].id)) || narrowed[0];
+        if (parsed.names.length && !normalizeText(parsed.text).includes(normalizeText(full.name))) {
+          return markUncertain(record, "needs_confirmation", "Название в каталоге не совпало с текстом на фото.", [full]);
+        }
+        return applyCatalogCard(record, full);
+      }
+      return markUncertain(
+        record,
+        "needs_confirmation",
+        "Нашлось несколько подходящих карт. Подтвердите нужную.",
+        narrowed.length ? narrowed : found
+      );
+    }
+
+    if (parsed.exactSets.length === 1 && parsed.number) {
+      const guessId = `zh-cn-${parsed.exactSets[0].code}-${parsed.number}`;
+      const full = await getCard(guessId);
+      if (full) {
+        if (parsed.names.length && !normalizeText(parsed.text).includes(normalizeText(full.name))) {
+          return markUncertain(
+            record,
+            "needs_confirmation",
+            "Код набора и номер указывают на другую карту, чем название на фото.",
+            [full]
+          );
+        }
+        return applyCatalogCard(record, full);
+      }
+    }
+
+    return markUncertain(
+      record,
+      "unmatched",
+      parsed.names.length || parsed.number
+        ? "Не удалось однозначно найти карту в CardDex. Проверьте поля вручную."
+        : "На фото не удалось прочитать название или номер.",
+      []
+    );
+  }
+
+  async function lookupManual(record) {
+    const setCode = String(record.setCode || "").trim();
+    const number = padNumber(record.collectorNumber);
+    if (!setCode || !number) return record;
+    const sets = await loadSets();
+    const set = sets.find((item) => item.code.toLowerCase() === setCode.toLowerCase());
+    if (!set) return record;
+    const full = await getCard(`zh-cn-${set.code}-${number}`);
+    if (!full) return record;
+    if (record.name && normalizeText(record.name) !== normalizeText(full.name) && record.name !== full.name_en) {
+      return markUncertain(record, "needs_confirmation", "Введённое название не совпало с картой этого набора и номера.", [full]);
+    }
+    return applyCatalogCard(record, full);
+  }
+
+  async function confirmCandidate(record, catalogId) {
+    const allowed = (record.candidates || []).some((item) => item.id === catalogId) || record.catalogId === catalogId;
+    if (!allowed) {
+      const full = await getCard(catalogId);
+      if (!full) throw Object.assign(new Error("Карта каталога не найдена"), { status: 404 });
+      return applyCatalogCard(record, full);
+    }
+    const full = await getCard(catalogId);
+    if (!full) throw Object.assign(new Error("Карта каталога не найдена"), { status: 404 });
+    return applyCatalogCard(record, full);
+  }
+
+  function imagePath(filename) {
+    return path.join(imagesDir, filename);
+  }
+
+  function stop() {
+    if (worker) worker.kill();
+  }
+
+  return {
+    identifyRecord,
+    lookupManual,
+    confirmCandidate,
+    imagePath,
+    stop,
+    imagesDir,
+  };
+}
+
+module.exports = { createCatalog };

@@ -5,6 +5,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { URL } = require("url");
+const { createCatalog } = require("./catalog");
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, "data");
@@ -45,6 +46,13 @@ const EXT_BY_MIME = {
 
 const ALLOWED_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif"]);
 
+const catalog = createCatalog({
+  dataDir: DATA_DIR,
+  workerPath: path.join(ROOT, "ocr-worker.py"),
+});
+
+let recordsLock = Promise.resolve();
+
 function ensureStorage() {
   fs.mkdirSync(PHOTOS_DIR, { recursive: true });
   if (!fs.existsSync(RECORDS_FILE)) {
@@ -67,6 +75,12 @@ function writeRecords(records) {
   fs.renameSync(tmp, RECORDS_FILE);
 }
 
+function withRecords(mutator) {
+  const run = recordsLock.then(async () => mutator());
+  recordsLock = run.catch(() => {});
+  return run;
+}
+
 function sanitizeText(value, maxLen) {
   if (value == null) return "";
   return String(value).trim().slice(0, maxLen);
@@ -78,22 +92,37 @@ function parseQuantity(value) {
   return Math.min(n, 9999);
 }
 
+function isSafePhotoName(name) {
+  return typeof name === "string" && /^[a-zA-Z0-9._-]+$/.test(name);
+}
+
 function publicCard(card) {
+  const catalogImage = card.catalogImage && isSafePhotoName(card.catalogImage) ? card.catalogImage : "";
   return {
     id: card.id,
     photoUrl: `/photos/${encodeURIComponent(card.photo)}`,
-    name: card.name,
-    setCode: card.setCode,
-    collectorNumber: card.collectorNumber,
-    quantity: card.quantity,
+    catalogImageUrl: catalogImage ? `/catalog-images/${encodeURIComponent(catalogImage)}` : "",
+    displayImageUrl: catalogImage ? `/catalog-images/${encodeURIComponent(catalogImage)}` : `/photos/${encodeURIComponent(card.photo)}`,
+    name: card.name || "",
+    nameEn: card.nameEn || "",
+    setCode: card.setCode || "",
+    setName: card.setName || "",
+    collectorNumber: card.collectorNumber || "",
+    quantity: card.quantity || 1,
+    hp: card.hp || "",
+    types: card.types || "",
+    rarity: card.rarity || "",
+    artist: card.artist || "",
+    regulationMark: card.regulationMark || "",
+    supertype: card.supertype || "",
+    catalogId: card.catalogId || "",
+    matchStatus: card.matchStatus || "",
+    matchNote: card.matchNote || "",
+    candidates: Array.isArray(card.candidates) ? card.candidates : [],
     originalName: card.originalName,
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,
   };
-}
-
-function isSafePhotoName(name) {
-  return typeof name === "string" && /^[a-zA-Z0-9._-]+$/.test(name);
 }
 
 function sendJson(res, status, payload) {
@@ -203,23 +232,75 @@ function serveStatic(res, filePath) {
   fs.createReadStream(resolved).pipe(res);
 }
 
-function servePhoto(res, filename) {
+function serveNamedFile(res, dir, filename, missingText) {
   if (!isSafePhotoName(filename)) {
     sendText(res, 400, "Некорректное имя файла");
     return;
   }
-  const resolved = path.resolve(path.join(PHOTOS_DIR, filename));
-  if (!resolved.startsWith(path.resolve(PHOTOS_DIR) + path.sep)) {
+  const resolved = path.resolve(path.join(dir, filename));
+  if (!resolved.startsWith(path.resolve(dir) + path.sep)) {
     sendText(res, 400, "Некорректный путь");
     return;
   }
   if (!fs.existsSync(resolved)) {
-    sendText(res, 404, "Фото не найдено");
+    sendText(res, 404, missingText);
     return;
   }
   const ext = path.extname(resolved).toLowerCase();
   res.writeHead(200, { "Content-Type": MIME_BY_EXT[ext] || "application/octet-stream" });
   fs.createReadStream(resolved).pipe(res);
+}
+
+function emptyCardFields() {
+  return {
+    name: "",
+    nameEn: "",
+    setCode: "",
+    setName: "",
+    collectorNumber: "",
+    quantity: 1,
+    hp: "",
+    types: "",
+    rarity: "",
+    artist: "",
+    regulationMark: "",
+    supertype: "",
+    catalogId: "",
+    catalogImage: "",
+    matchStatus: "pending",
+    matchNote: "",
+    candidates: [],
+    ocrText: "",
+  };
+}
+
+async function identifyCardById(id) {
+  return withRecords(async () => {
+    const records = readRecords();
+    const index = records.findIndex((card) => card.id === id);
+    if (index === -1) return null;
+    const card = records[index];
+    const photoPath = path.join(PHOTOS_DIR, card.photo);
+    try {
+      await catalog.identifyRecord(card, photoPath);
+    } catch (err) {
+      card.matchStatus = "unmatched";
+      card.matchNote = err.message || "Не удалось определить карту";
+      card.candidates = [];
+      card.updatedAt = new Date().toISOString();
+    }
+    records[index] = card;
+    writeRecords(records);
+    return card;
+  });
+}
+
+async function backfillCollection() {
+  const records = readRecords();
+  const pending = records.filter((card) => card.matchStatus !== "matched" && card.matchStatus !== "needs_confirmation");
+  for (const card of pending) {
+    await identifyCardById(card.id);
+  }
 }
 
 async function handleUpload(req, res) {
@@ -264,23 +345,30 @@ async function handleUpload(req, res) {
     }
 
     const now = new Date().toISOString();
-    const records = readRecords();
-    const created = saved.map((file) => {
-      const card = {
-        id: crypto.randomUUID(),
-        photo: file.filename,
-        name: "",
-        setCode: "",
-        collectorNumber: "",
-        quantity: 1,
-        originalName: file.originalName,
-        createdAt: now,
-        updatedAt: now,
-      };
-      records.push(card);
-      return publicCard(card);
+    const createdIds = await withRecords(async () => {
+      const records = readRecords();
+      const ids = [];
+      for (const file of saved) {
+        const card = {
+          id: crypto.randomUUID(),
+          photo: file.filename,
+          originalName: file.originalName,
+          createdAt: now,
+          updatedAt: now,
+          ...emptyCardFields(),
+        };
+        records.push(card);
+        ids.push(card.id);
+      }
+      writeRecords(records);
+      return ids;
     });
-    writeRecords(records);
+
+    const created = [];
+    for (const id of createdIds) {
+      const card = await identifyCardById(id);
+      if (card) created.push(publicCard(card));
+    }
     sendJson(res, 201, { cards: created });
   } catch (err) {
     for (const file of saved) {
@@ -306,35 +394,112 @@ async function handlePatch(req, res, id) {
   }
 
   try {
-    const records = readRecords();
-    const index = records.findIndex((card) => card.id === id);
-    if (index === -1) {
+    const card = await withRecords(async () => {
+      const records = readRecords();
+      const index = records.findIndex((item) => item.id === id);
+      if (index === -1) return null;
+      const current = records[index];
+      const identityChanged =
+        (Object.prototype.hasOwnProperty.call(payload, "name") && sanitizeText(payload.name, 200) !== (current.name || "")) ||
+        (Object.prototype.hasOwnProperty.call(payload, "setCode") && sanitizeText(payload.setCode, 40) !== (current.setCode || "")) ||
+        (Object.prototype.hasOwnProperty.call(payload, "collectorNumber") &&
+          sanitizeText(payload.collectorNumber, 40) !== (current.collectorNumber || ""));
+
+      if (Object.prototype.hasOwnProperty.call(payload, "name")) current.name = sanitizeText(payload.name, 200);
+      if (Object.prototype.hasOwnProperty.call(payload, "setCode")) current.setCode = sanitizeText(payload.setCode, 40);
+      if (Object.prototype.hasOwnProperty.call(payload, "collectorNumber")) {
+        current.collectorNumber = sanitizeText(payload.collectorNumber, 40);
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, "quantity")) current.quantity = parseQuantity(payload.quantity);
+
+      if (identityChanged) {
+        current.catalogId = "";
+        current.catalogImage = "";
+        current.nameEn = "";
+        current.setName = "";
+        current.hp = "";
+        current.types = "";
+        current.rarity = "";
+        current.artist = "";
+        current.regulationMark = "";
+        current.supertype = "";
+        current.candidates = [];
+        try {
+          await catalog.lookupManual(current);
+          if (current.matchStatus !== "matched") {
+            current.matchStatus = current.setCode && current.collectorNumber ? "unmatched" : current.matchStatus || "unmatched";
+            if (!current.matchNote) current.matchNote = "Карта сохранена. Совпадение с CardDex не подтверждено.";
+          }
+        } catch (err) {
+          current.matchStatus = "unmatched";
+          current.matchNote = err.message || "Не удалось проверить карту в CardDex";
+        }
+      }
+
+      current.updatedAt = new Date().toISOString();
+      records[index] = current;
+      writeRecords(records);
+      return current;
+    });
+
+    if (!card) {
       sendJson(res, 404, { error: "Карта не найдена" });
       return;
     }
-    const card = records[index];
-    if (Object.prototype.hasOwnProperty.call(payload, "name")) card.name = sanitizeText(payload.name, 200);
-    if (Object.prototype.hasOwnProperty.call(payload, "setCode")) card.setCode = sanitizeText(payload.setCode, 40);
-    if (Object.prototype.hasOwnProperty.call(payload, "collectorNumber")) {
-      card.collectorNumber = sanitizeText(payload.collectorNumber, 40);
-    }
-    if (Object.prototype.hasOwnProperty.call(payload, "quantity")) card.quantity = parseQuantity(payload.quantity);
-    card.updatedAt = new Date().toISOString();
-    records[index] = card;
-    writeRecords(records);
     sendJson(res, 200, { card: publicCard(card) });
   } catch (_err) {
     sendJson(res, 500, { error: "Не удалось сохранить карту" });
   }
 }
 
-function handleDelete(res, id) {
+async function handleConfirm(req, res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     sendJson(res, 400, { error: "Некорректный идентификатор карты" });
     return;
   }
 
+  let payload;
   try {
+    const raw = await readBody(req, MAX_JSON_BYTES);
+    payload = JSON.parse(raw.toString("utf8") || "{}");
+  } catch (_err) {
+    sendJson(res, 400, { error: "Некорректные данные подтверждения" });
+    return;
+  }
+
+  const catalogId = sanitizeText(payload.catalogId, 80);
+  if (!catalogId) {
+    sendJson(res, 400, { error: "Выберите карту из каталога" });
+    return;
+  }
+
+  try {
+    const card = await withRecords(async () => {
+      const records = readRecords();
+      const index = records.findIndex((item) => item.id === id);
+      if (index === -1) return null;
+      await catalog.confirmCandidate(records[index], catalogId);
+      records[index].updatedAt = new Date().toISOString();
+      writeRecords(records);
+      return records[index];
+    });
+    if (!card) {
+      sendJson(res, 404, { error: "Карта не найдена" });
+      return;
+    }
+    sendJson(res, 200, { card: publicCard(card) });
+  } catch (err) {
+    sendJson(res, err.status || 500, { error: err.message || "Не удалось подтвердить карту" });
+  }
+}
+
+async function handleDelete(res, id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    return;
+  }
+
+  await withRecords(async () => {
     const records = readRecords();
     const index = records.findIndex((card) => card.id === id);
     if (index === -1) {
@@ -352,10 +517,20 @@ function handleDelete(res, id) {
       }
     }
 
+    if (removed && removed.catalogImage && isSafePhotoName(removed.catalogImage)) {
+      const stillUsed = records.some((card) => card.catalogImage === removed.catalogImage);
+      if (!stillUsed) {
+        const imagePath = path.resolve(catalog.imagePath(removed.catalogImage));
+        if (imagePath.startsWith(path.resolve(catalog.imagesDir) + path.sep)) {
+          fs.rmSync(imagePath, { force: true });
+        }
+      }
+    }
+
     sendJson(res, 200, { ok: true, id });
-  } catch (_err) {
-    sendJson(res, 500, { error: "Не удалось удалить карту" });
-  }
+  }).catch(() => {
+    if (!res.headersSent) sendJson(res, 500, { error: "Не удалось удалить карту" });
+  });
 }
 
 ensureStorage();
@@ -378,19 +553,31 @@ async function handleRequest(req, res) {
       return;
     }
 
+    const confirmMatch = /^\/api\/cards\/([^/]+)\/confirm$/.exec(pathname);
+    if (req.method === "POST" && confirmMatch) {
+      await handleConfirm(req, res, confirmMatch[1]);
+      return;
+    }
+
     const patchMatch = /^\/api\/cards\/([^/]+)$/.exec(pathname);
     if (req.method === "PATCH" && patchMatch) {
       await handlePatch(req, res, patchMatch[1]);
       return;
     }
     if (req.method === "DELETE" && patchMatch) {
-      handleDelete(res, patchMatch[1]);
+      await handleDelete(res, patchMatch[1]);
       return;
     }
 
     const photoMatch = /^\/photos\/([^/]+)$/.exec(pathname);
     if (req.method === "GET" && photoMatch) {
-      servePhoto(res, photoMatch[1]);
+      serveNamedFile(res, PHOTOS_DIR, photoMatch[1], "Фото не найдено");
+      return;
+    }
+
+    const catalogImageMatch = /^\/catalog-images\/([^/]+)$/.exec(pathname);
+    if (req.method === "GET" && catalogImageMatch) {
+      serveNamedFile(res, catalog.imagesDir, catalogImageMatch[1], "Изображение каталога не найдено");
       return;
     }
 
@@ -463,6 +650,10 @@ async function start() {
   console.log(`Также можно открыть: http://localhost:${PORT}`);
   console.log(`Фото: ${PHOTOS_DIR}`);
   console.log(`Записи: ${RECORDS_FILE}`);
+
+  backfillCollection().catch((err) => {
+    console.error(`Не удалось заполнить каталог: ${err.message}`);
+  });
 }
 
 start();

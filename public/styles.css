@@ -190,7 +190,7 @@ button.cancel-delete {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 280px));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 300px));
   gap: 16px;
 }
 
@@ -199,7 +199,7 @@ button.cancel-delete {
   border-radius: 16px;
   overflow: hidden;
   background: #fff;
-  max-width: 280px;
+  max-width: 300px;
 }
 
 .card-photo {
@@ -231,6 +231,87 @@ button.cancel-delete {
   font: inherit;
   color: var(--ink);
   background: #fff;
+}
+
+.owner-photo-wrap {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.owner-photo-wrap[hidden] {
+  display: none;
+}
+
+.owner-photo {
+  width: 42px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #ece7dc;
+}
+
+.match-status {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.match-status[data-status="matched"] {
+  color: var(--ok);
+}
+
+.match-status[data-status="needs_confirmation"],
+.match-status[data-status="unmatched"] {
+  color: var(--accent);
+}
+
+.card-meta {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.card-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.card-meta dt {
+  color: var(--muted);
+}
+
+.card-meta dd {
+  margin: 0;
+  text-align: right;
+}
+
+.candidates {
+  display: grid;
+  gap: 8px;
+}
+
+.candidates[hidden] {
+  display: none;
+}
+
+.candidates p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+button.candidate {
+  background: #fff7ed;
+  color: var(--ink);
+  border: 1px solid #fdba74;
+  text-align: left;
 }
 
 @media (max-width: 700px) {
