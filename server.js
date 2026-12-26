@@ -611,8 +611,14 @@ async function handleUpload(req, res) {
 
       const ext = extensionFor(file) || ".jpg";
       const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
-      fs.writeFileSync(path.join(PHOTOS_DIR, filename), file.body);
+      const photoPath = path.join(PHOTOS_DIR, filename);
+      fs.writeFileSync(photoPath, file.body);
       saved.push({ filename, originalName });
+      try {
+        await catalog.orientPhoto(photoPath);
+      } catch (_err) {
+        // Keep the uploaded photo unchanged if orientation cannot be checked.
+      }
 
       const now = new Date().toISOString();
       const id = await withRecords(async () => {

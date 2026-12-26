@@ -912,16 +912,33 @@ function createCatalog(options) {
     return workerReady;
   }
 
+  function sendWorker(payload) {
+    return new Promise((resolve, reject) => {
+      workerWaiters.push({ resolve, reject });
+      worker.stdin.write(`${JSON.stringify(payload)}\n`);
+    });
+  }
+
   async function ocrPhoto(photoPath) {
     try {
       await startWorker();
     } catch (err) {
       return { ok: false, error: err.message || "Could not start card recognition", lines: [] };
     }
-    return new Promise((resolve, reject) => {
-      workerWaiters.push({ resolve, reject });
-      worker.stdin.write(`${JSON.stringify({ path: photoPath })}\n`);
-    });
+    return sendWorker({ path: photoPath });
+  }
+
+  async function orientPhoto(photoPath) {
+    try {
+      await startWorker();
+    } catch (err) {
+      return { ok: false, rotated: false, degrees: 0, error: err.message || "Could not start card recognition" };
+    }
+    try {
+      return await sendWorker({ op: "orient", path: photoPath });
+    } catch (err) {
+      return { ok: false, rotated: false, degrees: 0, error: err.message || "Could not check photo orientation" };
+    }
   }
 
   function parseOcr(lines, sets) {
@@ -1264,6 +1281,7 @@ function createCatalog(options) {
 
   return {
     identifyRecord,
+    orientPhoto,
     lookupManual,
     confirmCandidate,
     applyEnglishDisplay,

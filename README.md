@@ -35,6 +35,7 @@ These files stay on disk after a restart. The `data/` folder is not committed to
 ## What the app can do
 
 - Upload one or more photos
+- If a photo is sideways or upside down, rotate it upright before catalog search and before the photo is stored. Already upright photos stay unchanged. If the orientation is not clear, the photo is left as uploaded
 - While photos are being added, the page shows how many are done out of the total and which card is being processed. Each card appears in the catalog as soon as it is identified and saved
 - If a newly identified card is already in the collection, increase its quantity instead of adding a second record. Match on the same catalog id, or the same set code and collector number when both are known. Do not merge an uncertain upload
 - Identify the card automatically and save the English name, Chinese name, set code, number, and other CardDex fields
