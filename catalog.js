@@ -1033,6 +1033,81 @@ function createCatalog(options) {
     return applyCatalogCard(record, full);
   }
 
+  function priceChartingUrl(record) {
+    const setCode = String((record && record.setCode) || "")
+      .trim()
+      .toLowerCase();
+    const name = String((record && (record.nameEn || record.name)) || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const number = String(Number(String((record && record.collectorNumber) || "").replace(/\D/g, "")));
+    if (!setCode || !name || !number || number === "NaN") return "";
+    return `https://www.pricecharting.com/game/pokemon-chinese-${setCode}/${name}-${number}`;
+  }
+
+  function pageLooksBlocked(text) {
+    return /just a moment|cf-browser-verification|checking your browser|один момент/i.test(String(text || ""));
+  }
+
+  function parsePriceChartingPage(text, record) {
+    const body = String(text || "");
+    if (!body || pageLooksBlocked(body)) return null;
+    const setCode = String((record && record.setCode) || "").trim();
+    const name = String((record && (record.nameEn || record.name)) || "").trim();
+    const number = String(Number(String((record && record.collectorNumber) || "").replace(/\D/g, "")));
+    if (!setCode || !name || !number || number === "NaN") return null;
+    const haystack = body.toLowerCase();
+    if (!haystack.includes(name.toLowerCase()) || !haystack.includes(`#${number}`) || !haystack.includes(setCode.toLowerCase())) {
+      return null;
+    }
+    const guide = body.split(/Full Price Guide/i)[1] || body;
+    const ungraded = /Ungraded\s*\$?\s*([0-9]+(?:\.[0-9]+)?|-)/i.exec(guide);
+    if (!ungraded || ungraded[1] === "-") return { found: false };
+    const amount = Number(ungraded[1]);
+    if (!Number.isFinite(amount) || amount <= 0) return { found: false };
+    return {
+      found: true,
+      price: amount.toFixed(2),
+      currency: "USD",
+      source: "PriceCharting",
+    };
+  }
+
+  async function fetchPricePage(url) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: "text/html,application/xhtml+xml",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        },
+        signal: AbortSignal.timeout(20000),
+      });
+      const text = await response.text();
+      if (response.ok && !pageLooksBlocked(text)) return text;
+    } catch (_err) {
+      // Fall through to the public reader when the price page blocks a direct request.
+    }
+    const reader = await fetch(`https://r.jina.ai/${url}`, {
+      headers: { Accept: "text/plain", "User-Agent": "pokedeck-local" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!reader.ok) return "";
+    return reader.text();
+  }
+
+  async function lookupPrice(record) {
+    const url = priceChartingUrl(record);
+    if (!url) return { found: false };
+    const text = await fetchPricePage(url);
+    const parsed = parsePriceChartingPage(text, record);
+    if (!parsed || !parsed.found) return { found: false, url };
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return { ...parsed, url, date };
+  }
+
   function imagePath(filename) {
     return path.join(imagesDir, filename);
   }
@@ -1048,6 +1123,7 @@ function createCatalog(options) {
     applyEnglishDisplay,
     applyGameParameters,
     applyTranslations,
+    lookupPrice,
     clearGameParameters,
     loadSets,
     imagePath,

@@ -166,6 +166,11 @@ function publicCard(card) {
     setNameEn: card.setNameEn || "",
     collectorNumber: card.collectorNumber || "",
     quantity: card.quantity || 1,
+    price: card.price || "",
+    priceCurrency: card.priceCurrency || "",
+    priceSource: card.priceSource || "",
+    priceDate: card.priceDate || "",
+    priceUrl: card.priceUrl || "",
     hp: card.hp || "",
     types: card.types || "",
     stage: card.stage || "",
@@ -334,6 +339,11 @@ function emptyCardFields() {
     setNameEn: "",
     collectorNumber: "",
     quantity: 1,
+    price: "",
+    priceCurrency: "",
+    priceSource: "",
+    priceDate: "",
+    priceUrl: "",
     hp: "",
     types: "",
     stage: "",
@@ -615,6 +625,11 @@ async function handlePatch(req, res, id) {
       if (Object.prototype.hasOwnProperty.call(payload, "quantity")) current.quantity = parseQuantity(payload.quantity);
 
       if (identityChanged) {
+        current.price = "";
+        current.priceCurrency = "";
+        current.priceSource = "";
+        current.priceDate = "";
+        current.priceUrl = "";
         current.catalogId = "";
         current.catalogImage = "";
         current.nameZh = "";
@@ -700,6 +715,52 @@ async function handleConfirm(req, res, id) {
   }
 }
 
+async function handlePriceLookup(res, id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    sendJson(res, 400, { error: "Некорректный идентификатор карты" });
+    return;
+  }
+
+  try {
+    const card = readRecords().find((item) => item.id === id);
+    if (!card) {
+      sendJson(res, 404, { error: "Карта не найдена" });
+      return;
+    }
+    if (card.matchStatus !== "matched" || !card.setCode || !card.collectorNumber) {
+      sendJson(res, 400, { error: "Цену можно узнать только для определённой карты" });
+      return;
+    }
+
+    const quote = await catalog.lookupPrice(card);
+    if (!quote || !quote.found) {
+      sendJson(res, 200, { found: false, card: publicCard(card), message: "Цена не найдена" });
+      return;
+    }
+
+    const saved = await withRecords(async () => {
+      const records = readRecords();
+      const current = records.find((item) => item.id === id);
+      if (!current) return null;
+      current.price = quote.price;
+      current.priceCurrency = quote.currency;
+      current.priceSource = quote.source;
+      current.priceDate = quote.date;
+      current.priceUrl = quote.url || "";
+      current.updatedAt = new Date().toISOString();
+      writeRecords(records);
+      return current;
+    });
+    if (!saved) {
+      sendJson(res, 404, { error: "Карта не найдена" });
+      return;
+    }
+    sendJson(res, 200, { found: true, card: publicCard(saved) });
+  } catch (_err) {
+    sendJson(res, 500, { error: "Не удалось узнать цену" });
+  }
+}
+
 async function handleDelete(res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     sendJson(res, 400, { error: "Некорректный идентификатор карты" });
@@ -763,6 +824,12 @@ async function handleRequest(req, res) {
     const confirmMatch = /^\/api\/cards\/([^/]+)\/confirm$/.exec(pathname);
     if (req.method === "POST" && confirmMatch) {
       await handleConfirm(req, res, confirmMatch[1]);
+      return;
+    }
+
+    const priceMatch = /^\/api\/cards\/([^/]+)\/price$/.exec(pathname);
+    if (req.method === "POST" && priceMatch) {
+      await handlePriceLookup(res, priceMatch[1]);
       return;
     }
 

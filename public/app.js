@@ -52,6 +52,10 @@ function fillMeta(article, card) {
     "rarity",
     "artist",
     "regulationMark",
+    "price",
+    "priceCurrency",
+    "priceSource",
+    "priceDate",
   ]) {
     const el = article.querySelector(`[data-field="${field}"]`);
     if (!el) continue;
@@ -75,6 +79,8 @@ function fillMeta(article, card) {
   }
   const chineseSet = article.querySelector(".chinese-set");
   chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
+  const priceActions = article.querySelector(".price-actions");
+  if (priceActions) priceActions.hidden = card.matchStatus !== "matched";
   fillGameText(article, card);
 }
 
@@ -261,6 +267,27 @@ function renderCards(cards) {
         setStatus(status, "Сохранено", "ok");
       } catch (err) {
         setStatus(status, err.message, "err");
+      }
+    });
+
+    node.querySelector(".lookup-price").addEventListener("click", async () => {
+      const button = node.querySelector(".lookup-price");
+      button.disabled = true;
+      setStatus(status, "Ищем цену…");
+      try {
+        const response = await fetch(`/api/cards/${card.id}/price`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось узнать цену");
+        if (!data.found) {
+          setStatus(status, data.message || "Цена не найдена", "err");
+          return;
+        }
+        fillCard(node, data.card);
+        setStatus(status, "Цена сохранена", "ok");
+      } catch (err) {
+        setStatus(status, err.message, "err");
+      } finally {
+        button.disabled = false;
       }
     });
 
