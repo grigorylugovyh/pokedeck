@@ -126,6 +126,7 @@ function publicCard(card) {
     rulesText: card.rulesText || "",
     rulesTextRu: card.rulesTextRu || "",
     translationSource: card.translationSource || "",
+    translationVersion: Number(card.translationVersion) || 0,
     translationFailed: Array.isArray(card.translationFailed) ? card.translationFailed : [],
     paramsSource: card.paramsSource || "",
     rarity: card.rarity || "",
@@ -293,6 +294,7 @@ function emptyCardFields() {
     rulesText: "",
     rulesTextRu: "",
     translationSource: "",
+    translationVersion: 0,
     translationFailed: [],
     paramsSource: "",
     paramsChecked: "",
@@ -399,6 +401,7 @@ async function applySavedGameParameters() {
         rulesText: card.rulesText,
         rulesTextRu: card.rulesTextRu,
         translationSource: card.translationSource,
+        translationVersion: card.translationVersion,
         paramsSource: card.paramsSource,
       });
       card.hp = updated.hp;
@@ -415,6 +418,7 @@ async function applySavedGameParameters() {
       card.rulesTextRu = updated.rulesTextRu;
       card.evolvesFromRu = updated.evolvesFromRu;
       card.translationSource = updated.translationSource;
+      card.translationVersion = updated.translationVersion;
       card.translationFailed = updated.translationFailed;
       card.paramsSource = updated.paramsSource;
       card.paramsChecked = updated.paramsChecked;
@@ -433,6 +437,7 @@ async function applySavedGameParameters() {
         rulesText: card.rulesText,
         rulesTextRu: card.rulesTextRu,
         translationSource: card.translationSource,
+        translationVersion: card.translationVersion,
         paramsSource: card.paramsSource,
       });
       if (before !== after) {

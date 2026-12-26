@@ -9,6 +9,11 @@ const API_BASE = "https://api.carddex.dev";
 const CORPUS_BASE = "https://pokemon.cardcorpus.com/v1";
 const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MINUTE_LIMIT = 28;
+const TRANSLATION_VERSION = 3;
+const RUSSIAN_SPECIES = {
+  Turtwig: "Тортвиг",
+  Carvanha: "Карванья",
+};
 
 const STOP_NAMES = new Set([
   "基础",
@@ -232,7 +237,10 @@ function createCatalog(options) {
     const cached = cardCachePath(id);
     if (fs.existsSync(cached)) {
       try {
-        return JSON.parse(fs.readFileSync(cached, "utf8"));
+        const parsed = JSON.parse(fs.readFileSync(cached, "utf8"));
+        if (parsed && parsed.id && (parsed.catalog !== "zh-cn" || Object.prototype.hasOwnProperty.call(parsed, "english_id"))) {
+          return parsed;
+        }
       } catch (_err) {
         // Fetch again if the cache file is unreadable.
       }
@@ -355,6 +363,7 @@ function createCatalog(options) {
     record.rulesTextRu = "";
     record.translationSource = "";
     record.translationFailed = [];
+    record.translationVersion = 0;
   }
 
   function hasChinese(value) {
@@ -379,6 +388,7 @@ function createCatalog(options) {
 
   function snapshotTranslations(record) {
     return {
+      translationVersion: Number(record.translationVersion) || 0,
       evolvesFrom: record.evolvesFrom || "",
       evolvesFromRu: record.evolvesFromRu || "",
       rulesText: record.rulesText || "",
@@ -405,7 +415,8 @@ function createCatalog(options) {
   }
 
   function restoreTranslations(record, saved) {
-    if (!record || !saved) return;
+    if (!record || !saved || saved.translationVersion !== TRANSLATION_VERSION) return;
+    record.translationVersion = TRANSLATION_VERSION;
     if (record.evolvesFrom && record.evolvesFrom === saved.evolvesFrom && usableRussian(saved.evolvesFrom, saved.evolvesFromRu)) {
       record.evolvesFromRu = saved.evolvesFromRu;
     }
@@ -434,13 +445,19 @@ function createCatalog(options) {
   function loadTranslationCache() {
     if (translationCache) return translationCache;
     ensureDirs();
-    translationCache = {};
-    if (!fs.existsSync(translationFile)) return translationCache;
+    if (!fs.existsSync(translationFile)) {
+      translationCache = { version: TRANSLATION_VERSION, entries: {} };
+      return translationCache;
+    }
     try {
       const parsed = JSON.parse(fs.readFileSync(translationFile, "utf8"));
-      if (parsed && typeof parsed === "object") translationCache = parsed;
+      if (parsed && parsed.version === TRANSLATION_VERSION && parsed.entries && typeof parsed.entries === "object") {
+        translationCache = parsed;
+      } else {
+        translationCache = { version: TRANSLATION_VERSION, entries: {} };
+      }
     } catch (_err) {
-      translationCache = {};
+      translationCache = { version: TRANSLATION_VERSION, entries: {} };
     }
     return translationCache;
   }
@@ -450,33 +467,105 @@ function createCatalog(options) {
     fs.writeFileSync(translationFile, `${JSON.stringify(translationCache || {}, null, 2)}\n`, "utf8");
   }
 
-  async function translateChinese(text) {
-    const source = String(text || "").trim();
-    if (!source || !hasChinese(source)) return { ok: true, text: "", skipped: true };
-    const cache = loadTranslationCache();
-    if (cache[source] && cache[source].ru) return { ok: true, text: cache[source].ru };
+  function normalizeCost(cost) {
+    return (Array.isArray(cost) ? cost : [])
+      .map((item) => String(item || "").trim().toLowerCase())
+      .filter(Boolean)
+      .join("|");
+  }
+
+  function sameAttack(chineseAttack, englishAttack) {
+    if (!chineseAttack || !englishAttack) return false;
+    return (
+      normalizeCost(chineseAttack.cost) === normalizeCost(englishAttack.cost) &&
+      String(chineseAttack.damage || "") === String(englishAttack.damage || "")
+    );
+  }
+
+  function englishRules(twin) {
+    if (!twin) return "";
+    if (Array.isArray(twin.rules)) return twin.rules.map((line) => String(line || "").trim()).filter(Boolean).join("\n");
+    return String(twin.rules || "").trim();
+  }
+
+  async function loadEnglishTwin(record) {
+    if (!record || !record.catalogId) return null;
     try {
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(source)}&langpair=zh-CN|ru`;
-      const response = await fetch(url, {
-        headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!response.ok) return { ok: false, text: "" };
-      const payload = await response.json();
-      const translated = decodeTranslation((payload && payload.responseData && payload.responseData.translatedText) || "").trim();
-      if (Number(payload.responseStatus) !== 200 || !translated || translated === source || hasChinese(translated) || /MYMEMORY WARNING/i.test(translated)) {
-        return { ok: false, text: "" };
+      const chineseCard = await getCard(record.catalogId);
+      const englishId = chineseCard && chineseCard.english_id;
+      if (!englishId) return null;
+      const twin = await getCard(englishId);
+      if (!twin || !twin.name) return null;
+      if (record.nameEn && twin.name !== record.nameEn) return null;
+      return twin;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  async function translateWithGoogle(source, from) {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=ru&dt=t&q=${encodeURIComponent(source)}`;
+    const response = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return "";
+    const payload = await response.json();
+    if (!Array.isArray(payload) || !Array.isArray(payload[0])) return "";
+    return decodeTranslation(payload[0].map((row) => (row && row[0]) || "").join("")).trim();
+  }
+
+  function preservesCoinTerms(source, translated) {
+    const english = String(source || "");
+    const russian = String(translated || "").toLowerCase();
+    if (/\bheads\b/i.test(english) && !/ор[её]л/.test(russian)) return false;
+    if (/\btails\b/i.test(english) && !/решк/.test(russian)) return false;
+    return true;
+  }
+
+  function usableTranslation(source, translated) {
+    const text = String(translated || "").trim();
+    return Boolean(text && text !== source && !hasChinese(text) && preservesCoinTerms(source, text) && !/MYMEMORY WARNING/i.test(text));
+  }
+
+  async function translateWithMyMemory(source, from) {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(source)}&langpair=${encodeURIComponent(from)}|ru`;
+    const response = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return "";
+    const payload = await response.json();
+    if (Number(payload.responseStatus) !== 200) return "";
+    return decodeTranslation((payload.responseData && payload.responseData.translatedText) || "").trim();
+  }
+
+  async function translateToRussian(text, from, prefer) {
+    const source = String(text || "").trim();
+    if (!source) return { ok: true, text: "", skipped: true };
+    if (from === "zh-CN" && !hasChinese(source)) return { ok: true, text: "", skipped: true };
+    const cache = loadTranslationCache();
+    const key = `${from}|ru:${source}`;
+    if (cache.entries[key] && usableTranslation(source, cache.entries[key].ru)) {
+      return { ok: true, text: cache.entries[key].ru };
+    }
+    const engines = prefer === "google" ? ["google", "mymemory"] : ["mymemory", "google"];
+    try {
+      for (const engine of engines) {
+        const translated = engine === "google" ? await translateWithGoogle(source, from) : await translateWithMyMemory(source, from);
+        if (!usableTranslation(source, translated)) continue;
+        cache.entries[key] = { ru: translated, source: engine === "google" ? "Google" : "MyMemory", savedAt: Date.now() };
+        saveTranslationCache();
+        return { ok: true, text: translated };
       }
-      cache[source] = { ru: translated, source: "MyMemory", savedAt: Date.now() };
-      saveTranslationCache();
-      return { ok: true, text: translated };
+      return { ok: false, text: "" };
     } catch (_err) {
       return { ok: false, text: "" };
     }
   }
 
-  async function translateField(record, label, chinese) {
-    const result = await translateChinese(chinese);
+  async function translateField(record, label, text, from, prefer) {
+    const result = await translateToRussian(text, from, prefer);
     if (result.skipped) return "";
     if (!result.ok) {
       record.translationFailed = record.translationFailed || [];
@@ -486,61 +575,95 @@ function createCatalog(options) {
     return result.text;
   }
 
+  function canReuse(record, chinese, russian) {
+    return Number(record.translationVersion) === TRANSLATION_VERSION && usableRussian(chinese, russian);
+  }
+
+  async function translateGameField(record, label, chinese, english, prefer) {
+    if (english) return translateField(record, label, english, "en", prefer);
+    return translateField(record, label, chinese, "zh-CN", prefer);
+  }
+
   async function applyTranslations(record) {
     if (!record) return record;
     record.translationFailed = [];
-    record.evolvesFromRu = usableRussian(record.evolvesFrom, record.evolvesFromRu)
-      ? record.evolvesFromRu
-      : record.evolvesFrom
-        ? await translateField(record, "evolvesFrom", record.evolvesFrom)
-        : "";
-    record.rulesTextRu = usableRussian(record.rulesText, record.rulesTextRu)
-      ? record.rulesTextRu
-      : record.rulesText
-        ? await translateField(record, "rulesText", record.rulesText)
-        : "";
+    const twin = await loadEnglishTwin(record);
     const attacks = Array.isArray(record.attacks) ? record.attacks : [];
+    const abilities = Array.isArray(record.abilities) ? record.abilities : [];
+    const twinAttacks = Array.isArray(twin && twin.attacks) ? twin.attacks : [];
+    const twinAbilities = Array.isArray(twin && twin.abilities) ? twin.abilities : [];
+    const attacksMatch =
+      Boolean(twin) &&
+      attacks.length > 0 &&
+      attacks.length === twinAttacks.length &&
+      attacks.every((attack, index) => sameAttack(attack, twinAttacks[index]));
+    const abilitiesMatch = Boolean(twin) && abilities.length > 0 && abilities.length === twinAbilities.length;
+    const twinRules = englishRules(twin);
+    const rulesMatch = Boolean(twin && record.rulesText && twinRules);
+    const evolvesMatch = Boolean(twin && record.evolvesFrom && twin.evolves_from);
+
+    if (record.evolvesFrom) {
+      if (canReuse(record, record.evolvesFrom, record.evolvesFromRu)) {
+        record.evolvesFromRu = record.evolvesFromRu;
+      } else if (evolvesMatch && RUSSIAN_SPECIES[twin.evolves_from]) {
+        record.evolvesFromRu = RUSSIAN_SPECIES[twin.evolves_from];
+      } else if (evolvesMatch) {
+        record.evolvesFromRu = await translateField(record, "evolvesFrom", twin.evolves_from, "en", "google");
+      } else {
+        record.evolvesFromRu = await translateField(record, "evolvesFrom", record.evolvesFrom, "zh-CN", "mymemory");
+      }
+    } else {
+      record.evolvesFromRu = "";
+    }
+
+    if (record.rulesText) {
+      record.rulesTextRu = canReuse(record, record.rulesText, record.rulesTextRu)
+        ? record.rulesTextRu
+        : await translateGameField(record, "rulesText", record.rulesText, rulesMatch ? twinRules : "", "mymemory");
+    } else {
+      record.rulesTextRu = "";
+    }
+
     for (let i = 0; i < attacks.length; i += 1) {
       const attack = attacks[i];
-      attack.nameRu = usableRussian(attack.name, attack.nameRu)
+      const twinAttack = attacksMatch ? twinAttacks[i] : null;
+      attack.nameRu = canReuse(record, attack.name, attack.nameRu)
         ? attack.nameRu
         : attack.name
-          ? await translateField(record, `attackName:${attack.name}`, attack.name)
+          ? await translateGameField(record, `attackName:${attack.name}`, attack.name, twinAttack && twinAttack.name, "google")
           : "";
-      attack.textRu = usableRussian(attack.text, attack.textRu)
+      attack.textRu = canReuse(record, attack.text, attack.textRu)
         ? attack.textRu
         : attack.text
-          ? await translateField(record, `attackText:${attack.name || i}`, attack.text)
+          ? await translateGameField(record, `attackText:${attack.name || i}`, attack.text, twinAttack && twinAttack.text, "mymemory")
           : "";
     }
-    const abilities = Array.isArray(record.abilities) ? record.abilities : [];
+
     for (let i = 0; i < abilities.length; i += 1) {
       const ability = abilities[i];
-      ability.labelRu = usableRussian(ability.label, ability.labelRu)
-        ? ability.labelRu
-        : ability.label
-          ? await translateField(record, `abilityLabel:${ability.label}`, ability.label)
-          : "";
-      ability.nameRu = usableRussian(ability.name, ability.nameRu)
+      const twinAbility = abilitiesMatch ? twinAbilities[i] : null;
+      if (ability.label === "特性") ability.labelRu = "Способность";
+      else if (canReuse(record, ability.label, ability.labelRu)) ability.labelRu = ability.labelRu;
+      else ability.labelRu = ability.label ? await translateField(record, `abilityLabel:${ability.label}`, ability.label, "zh-CN", "mymemory") : "";
+      ability.nameRu = canReuse(record, ability.name, ability.nameRu)
         ? ability.nameRu
         : ability.name
-          ? await translateField(record, `abilityName:${ability.name}`, ability.name)
+          ? await translateGameField(record, `abilityName:${ability.name}`, ability.name, twinAbility && twinAbility.name, "google")
           : "";
-      ability.textRu = usableRussian(ability.text, ability.textRu)
+      ability.textRu = canReuse(record, ability.text, ability.textRu)
         ? ability.textRu
         : ability.text
-          ? await translateField(record, `abilityText:${ability.name || i}`, ability.text)
+          ? await translateGameField(record, `abilityText:${ability.name || i}`, ability.text, twinAbility && twinAbility.text, "mymemory")
           : "";
     }
-    record.translationSource = record.translationFailed.length ? record.translationSource || "" : "MyMemory";
-    if (
+
+    const translatedSomething =
       record.evolvesFromRu ||
       record.rulesTextRu ||
       attacks.some((attack) => attack.nameRu || attack.textRu) ||
-      abilities.some((ability) => ability.labelRu || ability.nameRu || ability.textRu)
-    ) {
-      record.translationSource = "MyMemory";
-    }
+      abilities.some((ability) => ability.labelRu || ability.nameRu || ability.textRu);
+    record.translationSource = translatedSomething ? "CardDex twin" : "";
+    record.translationVersion = record.translationFailed.length ? 0 : TRANSLATION_VERSION;
     return record;
   }
 
