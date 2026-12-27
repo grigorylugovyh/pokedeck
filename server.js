@@ -16,8 +16,8 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 const PORT = Number(process.env.PORT) || 3851;
 const HOSTS = process.env.HOST ? [process.env.HOST] : ["127.0.0.1", "::1"];
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const MAX_FILES = 50;
-const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+const MAX_FILES = 100;
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 const MAX_JSON_BYTES = 32 * 1024;
 
 const MIME_BY_EXT = {
@@ -566,7 +566,7 @@ async function handleUpload(req, res) {
     return;
   }
   if (files.length > MAX_FILES) {
-    sendJson(res, 400, { error: "Too many files at once (maximum 50)" });
+    sendJson(res, 400, { error: "Too many files at once (maximum 100)" });
     return;
   }
 
