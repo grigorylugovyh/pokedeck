@@ -4,12 +4,14 @@ const crypto = require("crypto");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
+const zlib = require("zlib");
 const { URL } = require("url");
 const { createCatalog } = require("./catalog");
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, "data");
 const PHOTOS_DIR = path.join(DATA_DIR, "photos");
+const CACHE_DIR = path.join(DATA_DIR, "cache");
 const RECORDS_FILE = path.join(DATA_DIR, "collection.json");
 const PUBLIC_DIR = path.join(ROOT, "public");
 
@@ -160,9 +162,13 @@ function publicCard(card) {
   const catalogImage = card.catalogImage && isSafePhotoName(card.catalogImage) ? card.catalogImage : "";
   return {
     id: card.id,
-    photoUrl: `/photos/${encodeURIComponent(card.photo)}`,
+    photoUrl: card.photo && isSafePhotoName(card.photo) ? `/photos/${encodeURIComponent(card.photo)}` : "",
     catalogImageUrl: catalogImage ? `/catalog-images/${encodeURIComponent(catalogImage)}` : "",
-    displayImageUrl: catalogImage ? `/catalog-images/${encodeURIComponent(catalogImage)}` : `/photos/${encodeURIComponent(card.photo)}`,
+    displayImageUrl: catalogImage
+      ? `/catalog-images/${encodeURIComponent(catalogImage)}`
+      : card.photo && isSafePhotoName(card.photo)
+        ? `/photos/${encodeURIComponent(card.photo)}`
+        : "",
     name: card.nameEn || card.name || "",
     nameZh: card.nameZh || (card.nameEn && card.name && card.name !== card.nameEn ? card.name : ""),
     nameEn: card.nameEn || "",
@@ -226,6 +232,139 @@ function sendJson(res, status, payload) {
 function sendText(res, status, text) {
   res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
   res.end(text);
+}
+
+function isInsideDir(filePath, dir) {
+  const resolved = path.resolve(filePath);
+  const root = path.resolve(dir);
+  return resolved === root || resolved.startsWith(root + path.sep);
+}
+
+function isExcludedArchivePath(filePath) {
+  return isInsideDir(filePath, CACHE_DIR) || isInsideDir(filePath, PHOTOS_DIR);
+}
+
+function listCatalogArchiveFiles(dir, files = []) {
+  if (!fs.existsSync(dir)) return files;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (isExcludedArchivePath(fullPath)) continue;
+    if (entry.isDirectory()) {
+      listCatalogArchiveFiles(fullPath, files);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    if (entry.name.endsWith(".tmp")) continue;
+    files.push(fullPath);
+  }
+  return files;
+}
+
+function dosDateTime(date) {
+  const year = Math.max(date.getFullYear(), 1980);
+  const time =
+    ((date.getHours() & 0x1f) << 11) | ((date.getMinutes() & 0x3f) << 5) | (Math.floor(date.getSeconds() / 2) & 0x1f);
+  const day = (((year - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0xf) << 5) | (date.getDate() & 0x1f);
+  return { time, day };
+}
+
+function zipEntryName(filePath) {
+  return path.relative(DATA_DIR, filePath).split(path.sep).join("/");
+}
+
+function buildCatalogArchive() {
+  const files = listCatalogArchiveFiles(DATA_DIR).sort((a, b) => zipEntryName(a).localeCompare(zipEntryName(b)));
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  let entryCount = 0;
+
+  for (const filePath of files) {
+    const name = zipEntryName(filePath);
+    if (!name || name.startsWith("../") || name.includes("\\")) continue;
+    entryCount += 1;
+    const nameBuf = Buffer.from(name, "utf8");
+    const data = fs.readFileSync(filePath);
+    const compressed = zlib.deflateRawSync(data);
+    const crc = zlib.crc32(data);
+    const stat = fs.statSync(filePath);
+    const { time, day } = dosDateTime(stat.mtime);
+    const flags = 0x800;
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(time, 10);
+    local.writeUInt16LE(day, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    localParts.push(local, nameBuf, compressed);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(flags, 8);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(time, 12);
+    central.writeUInt16LE(day, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(compressed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centralParts.push(central, nameBuf);
+
+    offset += local.length + nameBuf.length + compressed.length;
+  }
+
+  const centralDir = Buffer.concat(centralParts);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0, 4);
+  end.writeUInt16LE(0, 6);
+  end.writeUInt16LE(entryCount, 8);
+  end.writeUInt16LE(entryCount, 10);
+  end.writeUInt32LE(centralDir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  end.writeUInt16LE(0, 20);
+  return Buffer.concat([...localParts, centralDir, end]);
+}
+
+function archiveFileName() {
+  const now = new Date();
+  const stamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("");
+  return `pokedeck-catalog-${stamp}.zip`;
+}
+
+function handleArchive(res) {
+  try {
+    const zip = buildCatalogArchive();
+    const filename = archiveFileName();
+    res.writeHead(200, {
+      "Content-Type": "application/zip",
+      "Content-Length": zip.length,
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store",
+    });
+    res.end(zip);
+  } catch (_err) {
+    sendJson(res, 500, { error: "Could not create the catalog archive" });
+  }
 }
 
 function wantsNdjson(req) {
@@ -698,6 +837,98 @@ async function handleUpload(req, res) {
   }
 }
 
+function readManualIdentity(payload) {
+  const setCode = sanitizeText(payload && payload.setCode, 40);
+  const collectorNumber = sanitizeText(payload && payload.collectorNumber, 40);
+  return { setCode, collectorNumber };
+}
+
+async function lookupManualIdentity(setCode, collectorNumber) {
+  const card = {
+    ...emptyCardFields(),
+    setCode,
+    collectorNumber,
+    name: "",
+  };
+  await catalog.lookupManual(card);
+  return card;
+}
+
+async function handleCatalogLookup(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  const { setCode, collectorNumber } = readManualIdentity({
+    setCode: url.searchParams.get("setCode"),
+    collectorNumber: url.searchParams.get("collectorNumber"),
+  });
+  if (!setCode || !collectorNumber) {
+    sendJson(res, 400, { error: "Enter the set code and collector number" });
+    return;
+  }
+
+  try {
+    const card = await lookupManualIdentity(setCode, collectorNumber);
+    if (card.matchStatus !== "matched") {
+      sendJson(res, 404, { error: "Could not find this card in CardDex" });
+      return;
+    }
+    sendJson(res, 200, { card: publicCard({ ...card, id: "", photo: "" }) });
+  } catch (_err) {
+    sendJson(res, 500, { error: "Could not look up the card" });
+  }
+}
+
+async function handleManualAdd(req, res) {
+  let payload;
+  try {
+    const raw = await readBody(req, MAX_JSON_BYTES);
+    payload = JSON.parse(raw.toString("utf8") || "{}");
+  } catch (_err) {
+    sendJson(res, 400, { error: "Invalid card data" });
+    return;
+  }
+
+  const { setCode, collectorNumber } = readManualIdentity(payload);
+  if (!setCode || !collectorNumber) {
+    sendJson(res, 400, { error: "Enter the set code and collector number" });
+    return;
+  }
+
+  try {
+    const identified = await lookupManualIdentity(setCode, collectorNumber);
+    if (identified.matchStatus !== "matched") {
+      sendJson(res, 404, { error: "Could not find this card in CardDex" });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const id = await withRecords(async () => {
+      const records = readRecords();
+      const card = {
+        id: crypto.randomUUID(),
+        photo: "",
+        originalName: "",
+        createdAt: now,
+        updatedAt: now,
+        ...emptyCardFields(),
+        ...identified,
+        quantity: 1,
+      };
+      records.push(card);
+      writeRecords(records);
+      return card.id;
+    });
+
+    const card = await mergeIdentifiedDuplicate(id);
+    if (!card) {
+      sendJson(res, 500, { error: "Could not add the card" });
+      return;
+    }
+    sendJson(res, 201, { card: publicCard(card), merged: card.id !== id });
+  } catch (_err) {
+    sendJson(res, 500, { error: "Could not add the card" });
+  }
+}
+
 async function handlePatch(req, res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     sendJson(res, 400, { error: "Invalid card id" });
@@ -714,7 +945,7 @@ async function handlePatch(req, res, id) {
   }
 
   try {
-    const card = await withRecords(async () => {
+    const saved = await withRecords(async () => {
       const records = readRecords();
       const index = records.findIndex((item) => item.id === id);
       if (index === -1) return null;
@@ -759,6 +990,7 @@ async function handlePatch(req, res, id) {
         catalog.clearGameParameters(current);
         current.candidates = [];
         try {
+          if (!current.name) current.name = "";
           await catalog.lookupManual(current);
           if (current.matchStatus !== "matched") {
             current.matchStatus = current.setCode && current.collectorNumber ? "unmatched" : current.matchStatus || "unmatched";
@@ -773,14 +1005,15 @@ async function handlePatch(req, res, id) {
       current.updatedAt = new Date().toISOString();
       records[index] = current;
       writeRecords(records);
-      return current;
+      return { card: current, shouldMerge: identityChanged && current.matchStatus === "matched" };
     });
 
-    if (!card) {
+    if (!saved) {
       sendJson(res, 404, { error: "Card not found" });
       return;
     }
-    sendJson(res, 200, { card: publicCard(card) });
+    const card = saved.shouldMerge ? (await mergeIdentifiedDuplicate(saved.card.id)) || saved.card : saved.card;
+    sendJson(res, 200, { card: publicCard(card), merged: card.id !== saved.card.id });
   } catch (_err) {
     sendJson(res, 500, { error: "Could not save the card" });
   }
@@ -944,8 +1177,23 @@ async function handleRequest(req, res) {
       return;
     }
 
+    if (req.method === "GET" && pathname === "/api/archive") {
+      handleArchive(res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/catalog/lookup") {
+      await handleCatalogLookup(req, res);
+      return;
+    }
+
     if (req.method === "POST" && pathname === "/api/cards") {
       await handleUpload(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/cards/manual") {
+      await handleManualAdd(req, res);
       return;
     }
 

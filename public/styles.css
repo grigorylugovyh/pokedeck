@@ -26,7 +26,7 @@ body {
 
 .page-header,
 main {
-  width: min(1120px, calc(100% - 32px));
+  width: min(1162px, calc(100% - 32px));
   margin: 0 auto;
 }
 
@@ -182,6 +182,27 @@ h1 {
 
 .upload-window p {
   color: var(--muted);
+}
+
+.manual-field {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.manual-field input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: var(--ink);
+  background: #fff;
 }
 
 .dropzone {
@@ -447,16 +468,35 @@ body.queue-active .toast-stack {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 340px));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(163px, 212px));
+  gap: 15px;
+}
+
+@media (min-width: 1200px) {
+  .card-grid {
+    grid-template-columns: repeat(5, 212px);
+  }
 }
 
 .card {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  overflow: hidden;
+  border-radius: 15px;
+  overflow: visible;
   background: #fff;
-  max-width: 340px;
+  max-width: 212px;
+}
+
+.card-photo-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 15px 15px 0 0;
+  overflow: hidden;
+  background: #ece7dc;
+  cursor: zoom-in;
 }
 
 .card-photo {
@@ -470,20 +510,31 @@ body.queue-active .toast-stack {
 .card-fields {
   display: grid;
   gap: 10px;
-  padding: 12px;
+  align-content: start;
+  padding: 10px;
+  flex: 1;
 }
 
 .card-fields label {
   display: grid;
-  gap: 4px;
-  font-size: 0.86rem;
+  gap: 2px;
+  align-content: start;
+  font-size: 0.85rem;
+  line-height: 1.15;
   color: var(--muted);
 }
 
+.card-fields label[hidden],
+.unmatched-card .card-name-field,
+.unmatched-card .card-quantity-field,
+.unmatched-card .chinese-name {
+  display: none;
+}
+
 .chinese-name {
-  margin: -4px 0 0;
+  margin: 0;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
 }
 
 .chinese-name[hidden],
@@ -493,40 +544,24 @@ body.queue-active .toast-stack {
 
 .card-fields input {
   width: 100%;
+  height: auto;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 5px 8px;
   font: inherit;
+  font-size: 0.9rem;
   color: var(--ink);
   background: #fff;
 }
 
-.owner-photo-wrap {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 12px 0;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.owner-photo-wrap[hidden] {
-  display: none;
-}
-
-.owner-photo {
-  width: 42px;
-  height: 58px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: #ece7dc;
-}
-
 .match-status {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   color: var(--muted);
+}
+
+.match-status[hidden] {
+  display: none;
 }
 
 .match-status[data-status="matched"] {
@@ -540,7 +575,7 @@ body.queue-active .toast-stack {
 
 .card-meta {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
 }
 
@@ -548,7 +583,7 @@ body.queue-active .toast-stack {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
 }
 
 .card-meta div[hidden] {
@@ -568,15 +603,15 @@ body.queue-active .toast-stack {
 .game-text .zh-original,
 .card-meta .zh-original {
   display: block;
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 
 .game-text {
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 
 .game-text[hidden] {
@@ -585,7 +620,7 @@ body.queue-active .toast-stack {
 
 .game-text p {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
 }
 
 .game-title {
@@ -599,7 +634,7 @@ body.queue-active .toast-stack {
 
 .candidates {
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 
 .candidates[hidden] {
@@ -609,7 +644,7 @@ body.queue-active .toast-stack {
 .candidates p {
   margin: 0;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 button.candidate {
@@ -617,6 +652,100 @@ button.candidate {
   color: var(--ink);
   border: 1px solid #fdba74;
   text-align: left;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
+.card-toolbar {
+  margin-top: auto;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 13px;
+}
+
+.icon-button[hidden] {
+  display: none;
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: #1d2433;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.icon-button:hover .icon-label,
+.icon-button:focus-visible .icon-label {
+  opacity: 1;
+}
+
+.card .delete-confirm {
+  padding: 8px;
+}
+
+.card .delete-confirm p,
+.card .card-status {
+  font-size: 0.83rem;
+}
+
+.card .delete-confirm button {
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(12, 16, 24, 0.78);
+}
+
+.photo-lightbox[hidden] {
+  display: none;
+}
+
+.photo-lightbox-image {
+  max-width: min(92vw, 720px);
+  max-height: 88vh;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #ece7dc;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
 }
 
 .toast-stack {

@@ -16,6 +16,15 @@ const uploadProgressText = document.getElementById("upload-progress-text");
 const menuButton = document.getElementById("menu-button");
 const menuPanel = document.getElementById("menu-panel");
 const menuUpload = document.getElementById("menu-upload");
+const menuManual = document.getElementById("menu-manual");
+const menuArchive = document.getElementById("menu-archive");
+const manualOverlay = document.getElementById("manual-overlay");
+const manualClose = document.getElementById("manual-close");
+const manualForm = document.getElementById("manual-form");
+const manualSetCode = document.getElementById("manual-set-code");
+const manualCollectorNumber = document.getElementById("manual-collector-number");
+const manualButton = document.getElementById("manual-button");
+const manualStatus = document.getElementById("manual-status");
 const uploadOverlay = document.getElementById("upload-overlay");
 const uploadClose = document.getElementById("upload-close");
 const scannerStart = document.getElementById("scanner-start");
@@ -29,6 +38,9 @@ const scannerVideo = document.getElementById("scanner-video");
 const scannerFrame = document.getElementById("scanner-frame");
 const scannerCapture = document.getElementById("scanner-capture");
 const scannerStatus = document.getElementById("scanner-status");
+const photoLightbox = document.getElementById("photo-lightbox");
+const photoLightboxImage = photoLightbox.querySelector(".photo-lightbox-image");
+const photoLightboxClose = photoLightbox.querySelector(".photo-lightbox-close");
 
 const LANGUAGE_KEY = "pokedeck-language";
 const CAMERA_KEY = "pokedeck-camera";
@@ -57,6 +69,18 @@ const STRINGS = {
     cameraDenied: "Camera permission was denied",
     cameraUnavailable: "Could not open the camera",
     captureFailed: "Could not capture the photo",
+    manualTitle: "Add card manually",
+    manualHelp: "Enter the set code and number in set. The other card fields are filled from the CardDex catalog.",
+    addCard: "Add card",
+    needSetAndNumber: "Enter the set code and number in set",
+    lookingUpCard: "Looking up the card in the catalog…",
+    cardNotFound: "Could not find this card in CardDex",
+    couldNotAdd: "Could not add the card",
+    couldNotLookupCard: "Could not look up the card",
+    archiveCatalog: "Archive catalog",
+    archivingCatalog: "Creating catalog archive…",
+    catalogArchived: "Catalog archive downloaded",
+    couldNotArchive: "Could not create the catalog archive",
     uploadTitle: "Upload photos",
     uploadHelp: "You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.",
     choosePhotos: "Choose photos",
@@ -67,7 +91,7 @@ const STRINGS = {
     yourPhoto: "Your photo",
     name: "Name",
     setCode: "Set code",
-    collectorNumber: "Collector number",
+    collectorNumber: "Number in set",
     quantity: "Quantity",
     set: "Set",
     chineseSet: "Chinese set name",
@@ -86,6 +110,7 @@ const STRINGS = {
     priceSource: "Price source",
     priceDate: "Price date",
     lookupPrice: "Look up price",
+    openCardImage: "Open card image",
     save: "Save",
     delete: "Delete",
     deleteConfirm: "Delete this card and its photo from the collection?",
@@ -121,6 +146,7 @@ const STRINGS = {
     queuedShot: "Card added to the queue",
     toastQueued: "Card scanned and added to the queue",
     toastAdded: "New card recognized and added to the collection",
+    toastManualAdded: "Card added to the collection",
     toastAddedCount: "Card recognized and added. The collection now has {n} of {name}",
     queuedPhotos: "{n} photos added to the queue",
     cardSaved: "Card saved",
@@ -138,6 +164,7 @@ const STRINGS = {
     couldNotDelete: "Could not delete the card",
     couldNotOpen: "Could not open the catalog",
     couldNotUpload: "Could not upload the photos",
+    couldNotAddCard: "Could not add the card",
   },
   ru: {
     title: "Коллекция Pokémon TCG",
@@ -163,6 +190,18 @@ const STRINGS = {
     cameraDenied: "Доступ к камере запрещён",
     cameraUnavailable: "Не удалось открыть камеру",
     captureFailed: "Не удалось сделать снимок",
+    manualTitle: "Добавить карту вручную",
+    manualHelp: "Укажите код набора и номер в наборе. Остальные поля карты заполнятся из каталога CardDex.",
+    addCard: "Добавить карту",
+    needSetAndNumber: "Укажите код набора и номер в наборе",
+    lookingUpCard: "Ищем карту в каталоге…",
+    cardNotFound: "Карта не найдена в каталоге CardDex",
+    couldNotAdd: "Не удалось добавить карту",
+    couldNotLookupCard: "Не удалось найти карту в каталоге",
+    archiveCatalog: "Архив каталога",
+    archivingCatalog: "Собираем архив каталога…",
+    catalogArchived: "Архив каталога скачан",
+    couldNotArchive: "Не удалось собрать архив каталога",
     uploadTitle: "Загрузка фото",
     uploadHelp: "Можно выбрать сразу несколько снимков. Если карту нельзя определить уверенно, запись останется в коллекции, и её можно подтвердить вручную.",
     choosePhotos: "Выбрать фото",
@@ -173,7 +212,7 @@ const STRINGS = {
     yourPhoto: "Ваше фото",
     name: "Название",
     setCode: "Код набора",
-    collectorNumber: "Номер коллекционера",
+    collectorNumber: "Номер в наборе",
     quantity: "Количество",
     set: "Набор",
     chineseSet: "Китайское название набора",
@@ -192,6 +231,7 @@ const STRINGS = {
     priceSource: "Источник цены",
     priceDate: "Дата цены",
     lookupPrice: "Узнать цену",
+    openCardImage: "Открыть изображение карты",
     save: "Сохранить",
     delete: "Удалить",
     deleteConfirm: "Удалить эту карту и её фото из коллекции?",
@@ -227,6 +267,7 @@ const STRINGS = {
     queuedShot: "Карта добавлена в очередь",
     toastQueued: "Карта отсканирована и добавлена в очередь",
     toastAdded: "Новая карта распознана и добавлена в коллекцию",
+    toastManualAdded: "Карта добавлена в коллекцию",
     toastAddedCount: "Карта распознана и добавлена. В коллекции теперь {n} шт.: {name}",
     queuedPhotos: "В очередь добавлено фото: {n}",
     cardSaved: "Карта сохранена",
@@ -244,6 +285,7 @@ const STRINGS = {
     couldNotDelete: "Не удалось удалить карту",
     couldNotOpen: "Не удалось открыть каталог",
     couldNotUpload: "Не удалось загрузить фото",
+    couldNotAddCard: "Не удалось добавить карту",
   },
   zh: {
     title: "Pokémon TCG 收藏",
@@ -269,6 +311,18 @@ const STRINGS = {
     cameraDenied: "摄像头权限被拒绝",
     cameraUnavailable: "无法打开摄像头",
     captureFailed: "无法拍摄照片",
+    manualTitle: "手动添加卡牌",
+    manualHelp: "请填写系列代码和系列内编号。其余卡牌字段会从 CardDex 目录自动填写。",
+    addCard: "添加卡牌",
+    needSetAndNumber: "请填写系列代码和系列内编号",
+    lookingUpCard: "正在目录中查找卡牌…",
+    cardNotFound: "在 CardDex 目录中找不到这张卡牌",
+    couldNotAdd: "无法添加卡牌",
+    couldNotLookupCard: "无法查找卡牌",
+    archiveCatalog: "归档目录",
+    archivingCatalog: "正在创建目录归档…",
+    catalogArchived: "目录归档已下载",
+    couldNotArchive: "无法创建目录归档",
     uploadTitle: "上传照片",
     uploadHelp: "可以一次选择多张照片。如果无法可靠识别卡牌，记录仍会留在收藏中，你可以手动确认。",
     choosePhotos: "选择照片",
@@ -279,7 +333,7 @@ const STRINGS = {
     yourPhoto: "你的照片",
     name: "名称",
     setCode: "系列代码",
-    collectorNumber: "收藏编号",
+    collectorNumber: "系列内编号",
     quantity: "数量",
     set: "系列",
     chineseSet: "中文系列名称",
@@ -298,6 +352,7 @@ const STRINGS = {
     priceSource: "价格来源",
     priceDate: "价格日期",
     lookupPrice: "查询价格",
+    openCardImage: "打开卡牌图片",
     save: "保存",
     delete: "删除",
     deleteConfirm: "从收藏中删除这张卡及其照片？",
@@ -333,6 +388,7 @@ const STRINGS = {
     queuedShot: "卡牌已加入队列",
     toastQueued: "卡牌已扫描并加入队列",
     toastAdded: "新卡牌已识别并加入收藏",
+    toastManualAdded: "卡牌已加入收藏",
     toastAddedCount: "卡牌已识别并加入。收藏中现有 {n} 张：{name}",
     queuedPhotos: "已加入队列的照片：{n}",
     cardSaved: "卡牌已保存",
@@ -350,6 +406,7 @@ const STRINGS = {
     couldNotDelete: "无法删除卡牌",
     couldNotOpen: "无法打开目录",
     couldNotUpload: "无法上传照片",
+    couldNotAddCard: "无法添加卡牌",
   },
 };
 
@@ -362,6 +419,11 @@ const SERVER_MESSAGES = {
   "Could not delete the card": "couldNotDelete",
   "Could not open the catalog": "couldNotOpen",
   "Could not upload the photos": "couldNotUpload",
+  "Could not create the catalog archive": "couldNotArchive",
+  "Enter the set code and collector number": "needSetAndNumber",
+  "Could not find this card in CardDex": "cardNotFound",
+  "Could not add the card": "couldNotAdd",
+  "Could not look up the card": "couldNotLookupCard",
   "Card saved. The CardDex match is not confirmed.": "needsConfirmation",
   "The name was found in the catalog, but the number on the photo did not match.": "needsConfirmation",
   "The catalog name did not match the text on the photo.": "needsConfirmation",
@@ -596,8 +658,8 @@ function fillMeta(article, card) {
   }
   const chineseSet = article.querySelector(".chinese-set");
   chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
-  const priceActions = article.querySelector(".price-actions");
-  if (priceActions) priceActions.hidden = card.matchStatus !== "matched";
+  const priceButton = article.querySelector(".lookup-price");
+  if (priceButton) priceButton.hidden = card.matchStatus !== "matched";
   fillGameText(article, card);
 }
 
@@ -701,13 +763,6 @@ function fillCard(article, card) {
   img.src = card.displayImageUrl || card.photoUrl;
   const shownName = displayName(card);
   img.alt = shownName ? t("namedCard", { name: shownName }) : t("cardPhoto");
-
-  const ownerWrap = article.querySelector(".owner-photo-wrap");
-  const ownerImg = article.querySelector(".owner-photo");
-  ownerImg.src = card.photoUrl;
-  ownerImg.alt = t("uploadedPhoto");
-  ownerWrap.hidden = !card.catalogImageUrl;
-
   article.querySelector('[name="name"]').value = shownName;
   const chineseName = article.querySelector(".chinese-name");
   if (card.nameZh) {
@@ -722,8 +777,21 @@ function fillCard(article, card) {
   article.querySelector('[name="collectorNumber"]').value = card.collectorNumber || "";
   article.querySelector('[name="quantity"]').value = String(card.quantity || 1);
 
+  const unmatched = card.matchStatus === "unmatched";
+  article.classList.toggle("unmatched-card", unmatched);
+  article.querySelector(".card-name-field").hidden = unmatched;
+  article.querySelector(".card-quantity-field").hidden = unmatched;
+  article.querySelector('[name="setCode"]').required = unmatched;
+  article.querySelector('[name="collectorNumber"]').required = unmatched;
+  if (unmatched) {
+    chineseName.hidden = true;
+    chineseName.textContent = "";
+  }
+
   const matchStatus = article.querySelector(".match-status");
-  matchStatus.textContent = matchLabel(card);
+  const matchedLabelHidden = card.matchStatus === "matched";
+  matchStatus.hidden = matchedLabelHidden;
+  matchStatus.textContent = matchedLabelHidden ? "" : matchLabel(card);
   matchStatus.dataset.status = card.matchStatus || "";
   fillMeta(article, card);
 
@@ -749,6 +817,12 @@ function fillCard(article, card) {
   for (const el of article.querySelectorAll("[data-i18n]")) {
     el.textContent = t(el.dataset.i18n);
   }
+  const photoButton = article.querySelector(".card-photo-button");
+  if (photoButton) photoButton.setAttribute("aria-label", t("openCardImage"));
+  for (const button of article.querySelectorAll(".icon-button")) {
+    const label = button.querySelector(".icon-label");
+    if (label) button.setAttribute("aria-label", label.textContent || t(label.dataset.i18n));
+  }
 }
 
 function createCardNode(card) {
@@ -757,16 +831,31 @@ function createCardNode(card) {
   const form = node.querySelector(".card-fields");
   const status = node.querySelector(".card-status");
 
+  const photoButton = node.querySelector(".card-photo-button");
+  photoButton.addEventListener("click", () => {
+    const img = node.querySelector(".card-photo");
+    openPhotoLightbox(img.src, img.alt);
+  });
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    setStatus(status, t("saving"));
+    const unmatched = node.classList.contains("unmatched-card");
+    const setCode = form.setCode.value.trim();
+    const collectorNumber = form.collectorNumber.value.trim();
+    if (unmatched && (!setCode || !collectorNumber)) {
+      setStatus(status, t("needSetAndNumber"), "err");
+      return;
+    }
+    setStatus(status, unmatched ? t("lookingUpCard") : t("saving"));
     try {
-      const payload = {
-        name: form.name.value,
-        setCode: form.setCode.value,
-        collectorNumber: form.collectorNumber.value,
-        quantity: form.quantity.value,
-      };
+      const payload = unmatched
+        ? { setCode, collectorNumber }
+        : {
+            name: form.name.value,
+            setCode: form.setCode.value,
+            collectorNumber: form.collectorNumber.value,
+            quantity: form.quantity.value,
+          };
       const response = await fetch(`/api/cards/${card.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -774,9 +863,15 @@ function createCardNode(card) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotSave"));
-      fillCard(node, data.card);
-      const index = catalogCards.findIndex((item) => item.id === data.card.id);
-      if (index !== -1) catalogCards[index] = data.card;
+      if (data.card && data.card.id !== card.id) {
+        await loadCatalog();
+        enqueuePriceCheck(data.card);
+      } else {
+        fillCard(node, data.card);
+        const index = catalogCards.findIndex((item) => item.id === data.card.id);
+        if (index !== -1) catalogCards[index] = data.card;
+        enqueuePriceCheck(data.card);
+      }
       setStatus(status, t("saved"), "ok");
     } catch (err) {
       setStatus(status, err.message, "err");
@@ -858,7 +953,7 @@ function createCardNode(card) {
       const data = await response.json();
       if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotDelete"));
       await loadCatalog();
-      setStatus(catalogStatus, t("deleted"), "ok");
+      showToast(t("deleted"));
     } catch (err) {
       confirmDelete.disabled = false;
       setStatus(status, err.message, "err");
@@ -1675,6 +1770,27 @@ dropzone.addEventListener("drop", (event) => {
   photoInput.dispatchEvent(new Event("change"));
 });
 
+function openPhotoLightbox(src, alt) {
+  if (!src) return;
+  photoLightboxImage.src = src;
+  photoLightboxImage.alt = alt || t("cardPhoto");
+  photoLightbox.hidden = false;
+}
+
+function closePhotoLightbox() {
+  photoLightbox.hidden = true;
+  photoLightboxImage.removeAttribute("src");
+  photoLightboxImage.alt = "";
+}
+
+photoLightboxClose.addEventListener("click", () => {
+  closePhotoLightbox();
+});
+
+photoLightbox.addEventListener("click", (event) => {
+  if (event.target === photoLightbox) closePhotoLightbox();
+});
+
 function setMenuOpen(open) {
   menuPanel.hidden = !open;
   menuButton.setAttribute("aria-expanded", open ? "true" : "false");
@@ -1682,12 +1798,25 @@ function setMenuOpen(open) {
 
 function openUploadWindow() {
   setMenuOpen(false);
+  closeManualWindow();
   uploadOverlay.hidden = false;
   setStatus(uploadStatus, "");
 }
 
 function closeUploadWindow() {
   uploadOverlay.hidden = true;
+}
+
+function openManualWindow() {
+  setMenuOpen(false);
+  closeUploadWindow();
+  manualOverlay.hidden = false;
+  setStatus(manualStatus, "");
+  manualSetCode.focus();
+}
+
+function closeManualWindow() {
+  manualOverlay.hidden = true;
 }
 
 uploadForm.addEventListener("submit", (event) => {
@@ -1717,6 +1846,89 @@ menuUpload.addEventListener("click", () => {
   openUploadWindow();
 });
 
+menuManual.addEventListener("click", () => {
+  openManualWindow();
+});
+
+manualClose.addEventListener("click", () => {
+  closeManualWindow();
+});
+
+manualForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const setCode = manualSetCode.value.trim();
+  const collectorNumber = manualCollectorNumber.value.trim();
+  if (!setCode || !collectorNumber) {
+    setStatus(manualStatus, t("needSetAndNumber"), "err");
+    return;
+  }
+
+  manualButton.disabled = true;
+  setStatus(manualStatus, t("lookingUpCard"));
+  try {
+    const response = await fetch("/api/cards/manual", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setCode, collectorNumber }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotAdd"));
+    if (data.card) {
+      upsertCatalogCard(data.card);
+      enqueuePriceCheck(data.card);
+      if (data.merged) {
+        toastRecognizedCard(data.card, true);
+      } else {
+        showToast(t("toastManualAdded"));
+      }
+    }
+    manualForm.reset();
+    closeManualWindow();
+    setStatus(catalogStatus, t("cardSaved"), "ok");
+  } catch (err) {
+    setStatus(manualStatus, err.message, "err");
+  } finally {
+    manualButton.disabled = false;
+  }
+});
+
+menuArchive.addEventListener("click", async () => {
+  setMenuOpen(false);
+  setStatus(catalogStatus, t("archivingCatalog"));
+  menuArchive.disabled = true;
+  try {
+    const response = await fetch("/api/archive");
+    if (!response.ok) {
+      let message = t("couldNotArchive");
+      try {
+        const payload = await response.json();
+        if (payload && payload.error) message = translateServerMessage(payload.error);
+      } catch (_err) {
+        // Keep the default archive error if the response is not JSON.
+      }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match ? match[1] : "pokedeck-catalog.zip";
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus(catalogStatus, t("catalogArchived"), "ok");
+    showToast(t("catalogArchived"));
+  } catch (err) {
+    setStatus(catalogStatus, err.message || t("couldNotArchive"), "err");
+  } finally {
+    menuArchive.disabled = false;
+  }
+});
+
 uploadClose.addEventListener("click", () => {
   closeUploadWindow();
 });
@@ -1727,6 +1939,7 @@ document.addEventListener("click", (event) => {
 
 scannerStart.addEventListener("click", async () => {
   setMenuOpen(false);
+  closeManualWindow();
   showScannerWindow();
   setStatus(scannerStatus, t("openingCamera"));
   scannerStart.disabled = true;
@@ -1821,6 +2034,11 @@ scannerCapture.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !photoLightbox.hidden) {
+    event.preventDefault();
+    closePhotoLightbox();
+    return;
+  }
   if (event.key === "Escape" && !menuPanel.hidden) {
     event.preventDefault();
     setMenuOpen(false);
@@ -1829,6 +2047,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !uploadOverlay.hidden) {
     event.preventDefault();
     closeUploadWindow();
+    return;
+  }
+  if (event.key === "Escape" && !manualOverlay.hidden) {
+    event.preventDefault();
+    closeManualWindow();
     return;
   }
   if (event.key === "Escape" && !scannerOverlay.hidden) {
