@@ -13,6 +13,11 @@ const toastStack = document.getElementById("toast-stack");
 const uploadProgress = document.getElementById("upload-progress");
 const uploadProgressBar = document.getElementById("upload-progress-bar");
 const uploadProgressText = document.getElementById("upload-progress-text");
+const menuButton = document.getElementById("menu-button");
+const menuPanel = document.getElementById("menu-panel");
+const menuUpload = document.getElementById("menu-upload");
+const uploadOverlay = document.getElementById("upload-overlay");
+const uploadClose = document.getElementById("upload-close");
 const scannerStart = document.getElementById("scanner-start");
 const scannerStop = document.getElementById("scanner-stop");
 const scannerOverlay = document.getElementById("scanner-overlay");
@@ -33,6 +38,7 @@ const STRINGS = {
     eyebrow: "Personal collection",
     lead: "Scan a card with the camera or upload photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.",
     language: "Language",
+    menu: "Menu",
     scannerTitle: "Scan with camera",
     scannerHelp: "Align the card in the frame. A sharp, complete card is captured automatically, or use the button or Space.",
     openCamera: "Open camera",
@@ -108,6 +114,7 @@ const STRINGS = {
     fillingCatalog: "Filling cards from the catalog…",
     choosePhotosFirst: "Choose photos first",
     savingUpload: "Saving and identifying the card…",
+    queueTitle: "Queue",
     uploadProgress: "{done} of {total} done · Processing {name}",
     queueWaiting: "{n} waiting",
     queueProgress: "{done} of {total} done · Processing {name} · {waiting} waiting",
@@ -137,6 +144,7 @@ const STRINGS = {
     eyebrow: "Личная коллекция",
     lead: "Отсканируйте карту камерой или загрузите фото. Название, набор, номер и изображение из каталога заполняются автоматически, ваше фото сохраняется.",
     language: "Язык",
+    menu: "Меню",
     scannerTitle: "Сканирование камерой",
     scannerHelp: "Совместите карту с рамкой. Резкая карта целиком снимается сама, либо кнопкой или пробелом.",
     openCamera: "Открыть камеру",
@@ -212,6 +220,7 @@ const STRINGS = {
     fillingCatalog: "Заполняем карточки по каталогу…",
     choosePhotosFirst: "Сначала выберите фото",
     savingUpload: "Сохранение и определение карты…",
+    queueTitle: "Очередь",
     uploadProgress: "Готово {done} из {total} · Обрабатывается {name}",
     queueWaiting: "В очереди: {n}",
     queueProgress: "Готово {done} из {total} · Обрабатывается {name} · в очереди {waiting}",
@@ -241,6 +250,7 @@ const STRINGS = {
     eyebrow: "个人收藏",
     lead: "用摄像头扫描卡牌或上传照片。名称、系列、编号和目录图片会自动填写，你的照片会保留。",
     language: "语言",
+    menu: "菜单",
     scannerTitle: "摄像头扫描",
     scannerHelp: "将卡牌对准取景框。清晰且完整的卡牌会自动拍摄，也可使用按钮或空格。",
     openCamera: "打开摄像头",
@@ -316,6 +326,7 @@ const STRINGS = {
     fillingCatalog: "正在按目录填写卡牌…",
     choosePhotosFirst: "请先选择照片",
     savingUpload: "正在保存并识别卡牌…",
+    queueTitle: "队列",
     uploadProgress: "已完成 {done}/{total} · 正在处理 {name}",
     queueWaiting: "排队 {n}",
     queueProgress: "已完成 {done}/{total} · 正在处理 {name} · 排队 {waiting}",
@@ -442,6 +453,7 @@ function setStatus(el, message, kind) {
 function hideUploadProgress() {
   uploadProgressState = null;
   uploadProgress.hidden = true;
+  document.body.classList.remove("queue-active");
   uploadProgressBar.value = 0;
   uploadProgressText.textContent = "";
 }
@@ -449,6 +461,7 @@ function hideUploadProgress() {
 function showUploadProgress(done, total, name) {
   uploadProgressState = { done, total, name: name || "" };
   uploadProgress.hidden = false;
+  document.body.classList.add("queue-active");
   uploadProgressBar.max = Math.max(total, 1);
   uploadProgressBar.value = done;
   const message = t("uploadProgress", {
@@ -808,10 +821,12 @@ function createCardNode(card) {
       if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotConfirm"));
       if (data.card && data.card.id !== card.id) {
         await loadCatalog();
+        enqueuePriceCheck(data.card);
       } else {
         fillCard(node, data.card);
         const index = catalogCards.findIndex((item) => item.id === data.card.id);
         if (index !== -1) catalogCards[index] = data.card;
+        enqueuePriceCheck(data.card);
       }
       setStatus(status, t("matchConfirmed"), "ok");
     } catch (err) {
@@ -862,6 +877,18 @@ function renderCards(cards) {
   for (const card of cards) {
     cardGrid.append(createCardNode(card));
   }
+}
+
+function updateCatalogCard(card) {
+  if (!card || !card.id) return;
+  const index = catalogCards.findIndex((item) => item.id === card.id);
+  if (index === -1) {
+    upsertCatalogCard(card);
+    return;
+  }
+  catalogCards[index] = card;
+  const node = [...cardGrid.querySelectorAll("article.card")].find((item) => item.dataset.id === card.id);
+  if (node) fillCard(node, card);
 }
 
 function upsertCatalogCard(card) {
@@ -959,6 +986,50 @@ function updateQueueUi() {
   } else {
     hideUploadProgress();
   }
+}
+
+const priceQueue = [];
+const priceQueuedIds = new Set();
+let priceQueueRunning = false;
+
+function needsPriceCheck(card) {
+  return Boolean(
+    card &&
+      card.id &&
+      card.matchStatus === "matched" &&
+      card.setCode &&
+      card.collectorNumber &&
+      !card.price &&
+      !card.priceChecked
+  );
+}
+
+function enqueuePriceCheck(card) {
+  if (!needsPriceCheck(card)) return;
+  if (priceQueuedIds.has(card.id)) return;
+  priceQueuedIds.add(card.id);
+  priceQueue.push(card.id);
+  processPriceQueue();
+}
+
+async function processPriceQueue() {
+  if (priceQueueRunning) return;
+  priceQueueRunning = true;
+  while (priceQueue.length) {
+    const id = priceQueue.shift();
+    try {
+      const response = await fetch(`/api/cards/${id}/price`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.card) {
+        updateCatalogCard(data.card);
+      }
+    } catch (_err) {
+      // Keep scanning and the photo queue moving if a price lookup fails.
+    } finally {
+      priceQueuedIds.delete(id);
+    }
+  }
+  priceQueueRunning = false;
 }
 
 function showToast(message) {
@@ -1137,6 +1208,8 @@ function closeCamera() {
   setStatus(scannerStatus, "");
 }
 
+const VIEWFINDER_FILL = 0.96;
+
 function layoutViewfinder() {
   if (!scannerFrame || scannerOverlay.hidden) return;
   const stageW = scannerStage.clientWidth;
@@ -1151,10 +1224,10 @@ function layoutViewfinder() {
   const offsetX = (stageW - shownW) / 2;
   const offsetY = (stageH - shownH) / 2;
   const cardRatio = 63 / 88;
-  let frameH = shownH * 0.86;
+  let frameH = shownH * VIEWFINDER_FILL;
   let frameW = frameH * cardRatio;
-  if (frameW > shownW * 0.86) {
-    frameW = shownW * 0.86;
+  if (frameW > shownW * VIEWFINDER_FILL) {
+    frameW = shownW * VIEWFINDER_FILL;
     frameH = frameW / cardRatio;
   }
 
@@ -1179,10 +1252,10 @@ function viewfinderVideoRect() {
   const videoH = scannerVideo.videoHeight;
   if (!videoW || !videoH) return null;
   const cardRatio = 63 / 88;
-  let frameH = videoH * 0.86;
+  let frameH = videoH * VIEWFINDER_FILL;
   let frameW = frameH * cardRatio;
-  if (frameW > videoW * 0.86) {
-    frameW = videoW * 0.86;
+  if (frameW > videoW * VIEWFINDER_FILL) {
+    frameW = videoW * VIEWFINDER_FILL;
     frameH = frameW / cardRatio;
   }
   return {
@@ -1518,6 +1591,7 @@ async function uploadOnePhoto(file) {
       if (event.card) {
         upsertCatalogCard(event.card);
         toastRecognizedCard(event.card, Boolean(event.merged));
+        enqueuePriceCheck(event.card);
       }
       finished = event.done || finished + 1;
       return;
@@ -1601,6 +1675,21 @@ dropzone.addEventListener("drop", (event) => {
   photoInput.dispatchEvent(new Event("change"));
 });
 
+function setMenuOpen(open) {
+  menuPanel.hidden = !open;
+  menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function openUploadWindow() {
+  setMenuOpen(false);
+  uploadOverlay.hidden = false;
+  setStatus(uploadStatus, "");
+}
+
+function closeUploadWindow() {
+  uploadOverlay.hidden = true;
+}
+
 uploadForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!photoInput.files.length) {
@@ -1616,9 +1705,28 @@ uploadForm.addEventListener("submit", (event) => {
   enqueuePhotos(files);
   photoInput.value = "";
   setStatus(uploadStatus, files.length === 1 ? t("queuedShot") : t("queuedPhotos", { n: files.length }), "ok");
+  closeUploadWindow();
+});
+
+menuButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  setMenuOpen(menuPanel.hidden);
+});
+
+menuUpload.addEventListener("click", () => {
+  openUploadWindow();
+});
+
+uploadClose.addEventListener("click", () => {
+  closeUploadWindow();
+});
+
+document.addEventListener("click", (event) => {
+  if (!menuPanel.hidden && !event.target.closest(".app-menu")) setMenuOpen(false);
 });
 
 scannerStart.addEventListener("click", async () => {
+  setMenuOpen(false);
   showScannerWindow();
   setStatus(scannerStatus, t("openingCamera"));
   scannerStart.disabled = true;
@@ -1713,6 +1821,16 @@ scannerCapture.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !menuPanel.hidden) {
+    event.preventDefault();
+    setMenuOpen(false);
+    return;
+  }
+  if (event.key === "Escape" && !uploadOverlay.hidden) {
+    event.preventDefault();
+    closeUploadWindow();
+    return;
+  }
   if (event.key === "Escape" && !scannerOverlay.hidden) {
     event.preventDefault();
     closeCamera();

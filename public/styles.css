@@ -73,6 +73,37 @@ h1 {
   align-items: flex-end;
 }
 
+.app-menu {
+  position: relative;
+}
+
+.menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  display: grid;
+  gap: 8px;
+  min-width: 220px;
+  padding: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.menu-panel[hidden] {
+  display: none;
+}
+
+.menu-panel button {
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
 .language-control {
   display: grid;
   gap: 4px;
@@ -110,22 +141,47 @@ h1 {
   margin: 16px 0 24px;
 }
 
-.action-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 16px;
-  margin: 16px 0 24px;
-  align-items: stretch;
+.upload-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: transparent;
 }
 
-.action-row .upload-panel {
-  margin: 0;
+.upload-overlay[hidden] {
+  display: none;
+}
+
+.upload-window {
+  position: fixed;
+  left: 50%;
+  top: 148px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  pointer-events: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(29, 36, 51, 0.22);
+  padding: 16px;
+}
+
+.upload-window-head {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
 }
 
-.action-row .scanner-panel .upload-actions {
-  margin-top: auto;
+.upload-window h2 {
+  font-size: 1.15rem;
+}
+
+.upload-window p {
+  color: var(--muted);
 }
 
 .dropzone {
@@ -344,20 +400,45 @@ button.cancel-delete {
   color: var(--err);
 }
 
-.upload-progress {
+.queue-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
   display: grid;
   gap: 8px;
-  margin-top: 12px;
+  padding: 12px 16px 14px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -10px 24px rgba(29, 36, 51, 0.12);
 }
 
-.upload-progress[hidden] {
+.queue-panel[hidden] {
   display: none;
 }
 
-.upload-progress progress {
+.queue-panel-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.queue-panel progress {
   width: 100%;
   height: 12px;
   accent-color: var(--accent);
+}
+
+.queue-panel .status {
+  margin: 0;
+}
+
+body.queue-active {
+  padding-bottom: 96px;
+}
+
+body.queue-active .toast-stack {
+  bottom: 108px;
 }
 
 .empty {
@@ -563,9 +644,5 @@ button.candidate {
   .page-header {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .action-row {
-    grid-template-columns: 1fr;
   }
 }

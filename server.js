@@ -177,6 +177,7 @@ function publicCard(card) {
     priceCurrency: card.priceCurrency || "",
     priceSource: card.priceSource || "",
     priceDate: card.priceDate || "",
+    priceChecked: card.priceChecked || "",
     priceUrl: card.priceUrl || "",
     hp: card.hp || "",
     types: card.types || "",
@@ -367,6 +368,7 @@ function emptyCardFields() {
     priceCurrency: "",
     priceSource: "",
     priceDate: "",
+    priceChecked: "",
     priceUrl: "",
     hp: "",
     types: "",
@@ -739,6 +741,7 @@ async function handlePatch(req, res, id) {
         current.priceCurrency = "";
         current.priceSource = "";
         current.priceDate = "";
+        current.priceChecked = "";
         current.priceUrl = "";
         current.catalogId = "";
         current.catalogImage = "";
@@ -843,8 +846,22 @@ async function handlePriceLookup(res, id) {
     }
 
     const quote = await catalog.lookupPrice(card);
+    const checkedAt = new Date().toISOString();
     if (!quote || !quote.found) {
-      sendJson(res, 200, { found: false, card: publicCard(card), message: "No price found" });
+      let currentCard = card;
+      if (quote && quote.checked) {
+        const checked = await withRecords(async () => {
+          const records = readRecords();
+          const current = records.find((item) => item.id === id);
+          if (!current) return null;
+          current.priceChecked = checkedAt;
+          current.updatedAt = checkedAt;
+          writeRecords(records);
+          return current;
+        });
+        if (checked) currentCard = checked;
+      }
+      sendJson(res, 200, { found: false, card: publicCard(currentCard), message: "No price found" });
       return;
     }
 
@@ -856,8 +873,9 @@ async function handlePriceLookup(res, id) {
       current.priceCurrency = quote.currency;
       current.priceSource = quote.source;
       current.priceDate = quote.date;
+      current.priceChecked = checkedAt;
       current.priceUrl = quote.url || "";
-      current.updatedAt = new Date().toISOString();
+      current.updatedAt = checkedAt;
       writeRecords(records);
       return current;
     });

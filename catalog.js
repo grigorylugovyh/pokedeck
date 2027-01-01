@@ -1262,13 +1262,14 @@ function createCatalog(options) {
 
   async function lookupPrice(record) {
     const url = priceChartingUrl(record);
-    if (!url) return { found: false };
+    if (!url) return { found: false, checked: false };
     const text = await fetchPricePage(url);
     const parsed = parsePriceChartingPage(text, record);
-    if (!parsed || !parsed.found) return { found: false, url };
+    if (!parsed) return { found: false, checked: false, url };
+    if (!parsed.found) return { found: false, checked: true, url };
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    return { ...parsed, url, date };
+    return { ...parsed, url, date, checked: true };
   }
 
   function imagePath(filename) {
