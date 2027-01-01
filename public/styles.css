@@ -110,6 +110,24 @@ h1 {
   margin: 16px 0 24px;
 }
 
+.action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  margin: 16px 0 24px;
+  align-items: stretch;
+}
+
+.action-row .upload-panel {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.action-row .scanner-panel .upload-actions {
+  margin-top: auto;
+}
+
 .dropzone {
   position: relative;
   display: grid;
@@ -138,6 +156,117 @@ h1 {
 
 .dropzone-hint {
   color: var(--muted);
+}
+
+.scanner-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: transparent;
+}
+
+.scanner-overlay[hidden] {
+  display: none;
+}
+
+.scanner-window {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  pointer-events: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(29, 36, 51, 0.22);
+  padding: 12px;
+}
+
+.scanner-window-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.scanner-window h2 {
+  font-size: 1.15rem;
+}
+
+.scanner-window p {
+  color: var(--muted);
+}
+
+.scanner-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+
+.camera-control {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.camera-control select {
+  min-width: 10rem;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.scanner-stage {
+  position: relative;
+  margin: 0 0 10px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #1d2433;
+}
+
+.scanner-stage video {
+  display: block;
+  width: 100%;
+  max-height: min(24vh, 240px);
+  object-fit: contain;
+  background: #1d2433;
+}
+
+.scanner-viewfinder {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scanner-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 9999px rgba(12, 16, 24, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+button.secondary {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
 }
 
 .upload-actions,
@@ -406,5 +535,9 @@ button.candidate {
   .page-header {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .action-row {
+    grid-template-columns: 1fr;
   }
 }

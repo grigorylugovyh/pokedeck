@@ -11,7 +11,7 @@
       <div>
         <p class="eyebrow" data-i18n="eyebrow">Personal collection</p>
         <h1>Pokémon TCG</h1>
-        <p class="lead" data-i18n="lead">Upload card photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.</p>
+        <p class="lead" data-i18n="lead">Scan a card with the camera or upload photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.</p>
       </div>
       <div class="header-tools">
         <label class="language-control">
@@ -27,25 +27,35 @@
     </header>
 
     <main>
-      <section class="upload-panel" aria-labelledby="upload-title">
-        <h2 id="upload-title" data-i18n="uploadTitle">Upload photos</h2>
-        <p data-i18n="uploadHelp">You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.</p>
-        <form id="upload-form">
-          <label class="dropzone" id="dropzone">
-            <input id="photo-input" name="photos" type="file" accept="image/*" multiple />
-            <span class="dropzone-title" data-i18n="choosePhotos">Choose photos</span>
-            <span class="dropzone-hint" data-i18n="photoHint">JPEG, PNG, WebP, GIF, or HEIC · up to 100 files at a time</span>
-          </label>
+      <div class="action-row">
+        <section class="upload-panel" aria-labelledby="upload-title">
+          <h2 id="upload-title" data-i18n="uploadTitle">Upload photos</h2>
+          <p data-i18n="uploadHelp">You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.</p>
+          <form id="upload-form">
+            <label class="dropzone" id="dropzone">
+              <input id="photo-input" name="photos" type="file" accept="image/*" multiple />
+              <span class="dropzone-title" data-i18n="choosePhotos">Choose photos</span>
+              <span class="dropzone-hint" data-i18n="photoHint">JPEG, PNG, WebP, GIF, or HEIC · up to 100 files at a time</span>
+            </label>
+            <div class="upload-actions">
+              <button type="submit" id="upload-button" data-i18n="saveCollection">Save to collection</button>
+              <p id="upload-status" class="status" role="status"></p>
+            </div>
+            <div id="upload-progress" class="upload-progress" hidden>
+              <progress id="upload-progress-bar" max="1" value="0"></progress>
+              <p id="upload-progress-text" class="status" role="status"></p>
+            </div>
+          </form>
+        </section>
+
+        <section class="upload-panel scanner-panel" aria-labelledby="scanner-launch-title">
+          <h2 id="scanner-launch-title" data-i18n="scannerTitle">Scan with camera</h2>
+          <p data-i18n="scannerHelp">Choose a camera, align the card in the frame, and capture with the button or Space. The photo is added to the collection immediately.</p>
           <div class="upload-actions">
-            <button type="submit" id="upload-button" data-i18n="saveCollection">Save to collection</button>
-            <p id="upload-status" class="status" role="status"></p>
+            <button type="button" id="scanner-start" data-i18n="openCamera">Open camera</button>
           </div>
-          <div id="upload-progress" class="upload-progress" hidden>
-            <progress id="upload-progress-bar" max="1" value="0"></progress>
-            <p id="upload-progress-text" class="status" role="status"></p>
-          </div>
-        </form>
-      </section>
+        </section>
+      </div>
 
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-head">
@@ -124,6 +134,32 @@
         </form>
       </article>
     </template>
+
+    <div id="scanner-overlay" class="scanner-overlay" hidden>
+      <div class="scanner-window" role="dialog" aria-modal="false" aria-labelledby="scanner-title">
+        <div class="scanner-window-head" id="scanner-window-head">
+          <h2 id="scanner-title" data-i18n="scannerTitle">Scan with camera</h2>
+          <button type="button" id="scanner-stop" class="secondary" data-i18n="closeCamera">Close</button>
+        </div>
+        <p data-i18n="scannerHelp">Choose a camera, align the card in the frame, and capture with the button or Space. The photo is added to the collection immediately.</p>
+        <div class="scanner-toolbar">
+          <label class="camera-control">
+            <span data-i18n="camera">Camera</span>
+            <select id="camera-select" disabled></select>
+          </label>
+        </div>
+        <div id="scanner-stage" class="scanner-stage">
+          <video id="scanner-video" autoplay playsinline muted></video>
+          <div class="scanner-viewfinder" aria-hidden="true">
+            <div id="scanner-frame" class="scanner-frame"></div>
+          </div>
+        </div>
+        <div class="upload-actions">
+          <button type="button" id="scanner-capture" disabled data-i18n="captureCard">Capture card</button>
+          <p id="scanner-status" class="status" role="status"></p>
+        </div>
+      </div>
+    </div>
 
     <script src="/app.js"></script>
   </body>

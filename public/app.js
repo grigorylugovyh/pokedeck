@@ -12,14 +12,40 @@ const languageSelect = document.getElementById("language-select");
 const uploadProgress = document.getElementById("upload-progress");
 const uploadProgressBar = document.getElementById("upload-progress-bar");
 const uploadProgressText = document.getElementById("upload-progress-text");
+const scannerStart = document.getElementById("scanner-start");
+const scannerStop = document.getElementById("scanner-stop");
+const scannerOverlay = document.getElementById("scanner-overlay");
+const scannerWindow = document.querySelector(".scanner-window");
+const scannerWindowHead = document.getElementById("scanner-window-head");
+const cameraSelect = document.getElementById("camera-select");
+const scannerStage = document.getElementById("scanner-stage");
+const scannerVideo = document.getElementById("scanner-video");
+const scannerFrame = document.getElementById("scanner-frame");
+const scannerCapture = document.getElementById("scanner-capture");
+const scannerStatus = document.getElementById("scanner-status");
 
 const LANGUAGE_KEY = "pokedeck-language";
+const CAMERA_KEY = "pokedeck-camera";
 const STRINGS = {
   en: {
     title: "Pokémon TCG Collection",
     eyebrow: "Personal collection",
-    lead: "Upload card photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.",
+    lead: "Scan a card with the camera or upload photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.",
     language: "Language",
+    scannerTitle: "Scan with camera",
+    scannerHelp: "Choose a camera, align the card in the frame, and capture with the button or Space. The photo is added to the collection immediately.",
+    openCamera: "Open camera",
+    closeCamera: "Close",
+    camera: "Camera",
+    cameraFallback: "Camera {n}",
+    captureCard: "Capture card",
+    openingCamera: "Opening camera…",
+    cameraReady: "Camera is ready. Align the card in the frame and capture.",
+    cameraClosed: "Camera closed",
+    noCamera: "No camera was found",
+    cameraDenied: "Camera permission was denied",
+    cameraUnavailable: "Could not open the camera",
+    captureFailed: "Could not capture the photo",
     uploadTitle: "Upload photos",
     uploadHelp: "You can choose several photos at once. If a card cannot be identified confidently, it stays in the collection and you can confirm it by hand.",
     choosePhotos: "Choose photos",
@@ -78,6 +104,10 @@ const STRINGS = {
     choosePhotosFirst: "Choose photos first",
     savingUpload: "Saving and identifying the card…",
     uploadProgress: "{done} of {total} done · Processing {name}",
+    queueWaiting: "{n} waiting",
+    queueProgress: "{done} of {total} done · Processing {name} · {waiting} waiting",
+    queuedShot: "Card added to the queue",
+    queuedPhotos: "{n} photos added to the queue",
     cardSaved: "Card saved",
     cardsSaved: "{n} cards saved",
     onePhoto: "1 photo selected",
@@ -97,8 +127,22 @@ const STRINGS = {
   ru: {
     title: "Коллекция Pokémon TCG",
     eyebrow: "Личная коллекция",
-    lead: "Загрузите фото карт. Название, набор, номер и изображение из каталога заполняются автоматически, ваше фото сохраняется.",
+    lead: "Отсканируйте карту камерой или загрузите фото. Название, набор, номер и изображение из каталога заполняются автоматически, ваше фото сохраняется.",
     language: "Язык",
+    scannerTitle: "Сканирование камерой",
+    scannerHelp: "Выберите камеру, совместите карту с рамкой и снимите кнопкой или пробелом. Фото сразу добавляется в коллекцию.",
+    openCamera: "Открыть камеру",
+    closeCamera: "Закрыть",
+    camera: "Камера",
+    cameraFallback: "Камера {n}",
+    captureCard: "Снять карту",
+    openingCamera: "Открываем камеру…",
+    cameraReady: "Камера готова. Совместите карту с рамкой и сделайте снимок.",
+    cameraClosed: "Камера закрыта",
+    noCamera: "Камера не найдена",
+    cameraDenied: "Доступ к камере запрещён",
+    cameraUnavailable: "Не удалось открыть камеру",
+    captureFailed: "Не удалось сделать снимок",
     uploadTitle: "Загрузка фото",
     uploadHelp: "Можно выбрать сразу несколько снимков. Если карту нельзя определить уверенно, запись останется в коллекции, и её можно подтвердить вручную.",
     choosePhotos: "Выбрать фото",
@@ -157,6 +201,10 @@ const STRINGS = {
     choosePhotosFirst: "Сначала выберите фото",
     savingUpload: "Сохранение и определение карты…",
     uploadProgress: "Готово {done} из {total} · Обрабатывается {name}",
+    queueWaiting: "В очереди: {n}",
+    queueProgress: "Готово {done} из {total} · Обрабатывается {name} · в очереди {waiting}",
+    queuedShot: "Карта добавлена в очередь",
+    queuedPhotos: "В очередь добавлено фото: {n}",
     cardSaved: "Карта сохранена",
     cardsSaved: "Сохранено карт: {n}",
     onePhoto: "Выбрано 1 фото",
@@ -176,8 +224,22 @@ const STRINGS = {
   zh: {
     title: "Pokémon TCG 收藏",
     eyebrow: "个人收藏",
-    lead: "上传卡牌照片。名称、系列、编号和目录图片会自动填写，你的照片会保留。",
+    lead: "用摄像头扫描卡牌或上传照片。名称、系列、编号和目录图片会自动填写，你的照片会保留。",
     language: "语言",
+    scannerTitle: "摄像头扫描",
+    scannerHelp: "选择摄像头，将卡牌放进取景框，用按钮或空格拍摄。照片会立即加入收藏。",
+    openCamera: "打开摄像头",
+    closeCamera: "关闭",
+    camera: "摄像头",
+    cameraFallback: "摄像头 {n}",
+    captureCard: "拍摄卡牌",
+    openingCamera: "正在打开摄像头…",
+    cameraReady: "摄像头已就绪。将卡牌对准取景框并拍摄。",
+    cameraClosed: "摄像头已关闭",
+    noCamera: "未找到摄像头",
+    cameraDenied: "摄像头权限被拒绝",
+    cameraUnavailable: "无法打开摄像头",
+    captureFailed: "无法拍摄照片",
     uploadTitle: "上传照片",
     uploadHelp: "可以一次选择多张照片。如果无法可靠识别卡牌，记录仍会留在收藏中，你可以手动确认。",
     choosePhotos: "选择照片",
@@ -236,6 +298,10 @@ const STRINGS = {
     choosePhotosFirst: "请先选择照片",
     savingUpload: "正在保存并识别卡牌…",
     uploadProgress: "已完成 {done}/{total} · 正在处理 {name}",
+    queueWaiting: "排队 {n}",
+    queueProgress: "已完成 {done}/{total} · 正在处理 {name} · 排队 {waiting}",
+    queuedShot: "卡牌已加入队列",
+    queuedPhotos: "已加入队列的照片：{n}",
     cardSaved: "卡牌已保存",
     cardsSaved: "已保存 {n} 张卡牌",
     onePhoto: "已选择 1 张照片",
@@ -301,6 +367,17 @@ let pollTimer = 0;
 let currentLanguage = readLanguage();
 let catalogCards = [];
 let uploadProgressState = null;
+let cameraStream = null;
+let cameraDevices = [];
+let uploadBusy = false;
+let scannerLive = false;
+const photoQueue = [];
+let queueRunning = false;
+let queueDone = 0;
+let queueTotal = 0;
+let queueCurrentName = "";
+let queueSaved = 0;
+let queueError = "";
 
 function readLanguage() {
   const saved = localStorage.getItem(LANGUAGE_KEY);
@@ -373,6 +450,8 @@ function applyStaticLanguage() {
     el.textContent = t(el.dataset.i18n);
   }
   languageSelect.setAttribute("aria-label", t("language"));
+  cameraSelect.setAttribute("aria-label", t("camera"));
+  fillCameraSelect();
 }
 
 function originalText(value) {
@@ -825,14 +904,314 @@ async function loadCatalog() {
   }
 }
 
+function setUploadBusy(busy) {
+  uploadBusy = busy;
+  scannerCapture.disabled = !scannerLive;
+  cameraSelect.disabled = !scannerLive || cameraDevices.length === 0;
+}
+
+function queueWaitingCount() {
+  return photoQueue.length;
+}
+
+function queueProgressMessage() {
+  return t("queueProgress", {
+    done: queueDone,
+    total: Math.max(queueTotal, 1),
+    name: queueCurrentName,
+    waiting: queueWaitingCount(),
+  });
+}
+
+function updateQueueUi() {
+  const active = queueRunning || photoQueue.length > 0;
+  const message = active ? queueProgressMessage() : "";
+  if (active) {
+    showUploadProgress(queueDone, queueTotal, queueCurrentName);
+    uploadProgressText.textContent = message;
+  } else {
+    hideUploadProgress();
+  }
+}
+
+function enqueuePhotos(files) {
+  if (!queueRunning && photoQueue.length === 0) {
+    queueDone = 0;
+    queueTotal = 0;
+    queueSaved = 0;
+    queueError = "";
+  }
+  for (const file of files) {
+    photoQueue.push(file);
+    queueTotal += 1;
+  }
+  updateQueueUi();
+  processQueue();
+}
+
+function stopCameraTracks() {
+  if (cameraStream) {
+    for (const track of cameraStream.getTracks()) track.stop();
+    cameraStream = null;
+  }
+  scannerVideo.srcObject = null;
+}
+
+function readSavedCamera() {
+  return localStorage.getItem(CAMERA_KEY) || "";
+}
+
+function saveCamera(deviceId) {
+  if (deviceId) localStorage.setItem(CAMERA_KEY, deviceId);
+}
+
+function cameraLabel(device, index) {
+  const label = String(device.label || "").trim();
+  return label || t("cameraFallback", { n: index + 1 });
+}
+
+function fillCameraSelect() {
+  const selected = cameraSelect.value || readSavedCamera();
+  cameraSelect.replaceChildren();
+  cameraDevices.forEach((device, index) => {
+    const option = document.createElement("option");
+    option.value = device.deviceId;
+    option.textContent = cameraLabel(device, index);
+    cameraSelect.append(option);
+  });
+  if (selected && cameraDevices.some((device) => device.deviceId === selected)) {
+    cameraSelect.value = selected;
+  }
+  cameraSelect.disabled = !scannerLive || cameraDevices.length === 0;
+}
+
+async function listCameras() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+    cameraDevices = [];
+    fillCameraSelect();
+    return cameraDevices;
+  }
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  cameraDevices = devices.filter((device) => device.kind === "videoinput" && device.deviceId);
+  fillCameraSelect();
+  return cameraDevices;
+}
+
+function cameraErrorMessage(err) {
+  const name = err && err.name;
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") return t("cameraDenied");
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") return t("noCamera");
+  return t("cameraUnavailable");
+}
+
+async function openCamera(deviceId) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw Object.assign(new Error(t("cameraUnavailable")), { name: "NotSupportedError" });
+  }
+
+  const tryOpen = async (id) => {
+    const video = id
+      ? { deviceId: { exact: id }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    return navigator.mediaDevices.getUserMedia({ audio: false, video });
+  };
+
+  stopCameraTracks();
+  let stream;
+  try {
+    stream = await tryOpen(deviceId);
+  } catch (err) {
+    if (!deviceId) throw err;
+    stream = await tryOpen("");
+  }
+
+  cameraStream = stream;
+  scannerVideo.srcObject = stream;
+  await scannerVideo.play();
+  scannerLive = true;
+  layoutViewfinder();
+  await listCameras();
+  const activeId = stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings
+    ? stream.getVideoTracks()[0].getSettings().deviceId
+    : "";
+  if (activeId && cameraDevices.some((device) => device.deviceId === activeId)) {
+    cameraSelect.value = activeId;
+    saveCamera(activeId);
+  } else if (cameraSelect.value) {
+    saveCamera(cameraSelect.value);
+  }
+  setUploadBusy(uploadBusy);
+  setStatus(scannerStatus, t("cameraReady"), "ok");
+}
+
+let scannerDrag = null;
+
+function clampScannerWindow(left, top) {
+  const width = scannerWindow.offsetWidth;
+  const height = scannerWindow.offsetHeight;
+  const maxLeft = Math.max(8, window.innerWidth - width - 8);
+  const maxTop = Math.max(8, window.innerHeight - height - 8);
+  return {
+    left: Math.min(Math.max(8, left), maxLeft),
+    top: Math.min(Math.max(8, top), maxTop),
+  };
+}
+
+function placeScannerWindow() {
+  const left = Math.max(16, window.innerWidth - scannerWindow.offsetWidth - 24);
+  const top = 24;
+  const pos = clampScannerWindow(left, top);
+  scannerWindow.style.left = `${pos.left}px`;
+  scannerWindow.style.top = `${pos.top}px`;
+}
+
+function showScannerWindow() {
+  scannerOverlay.hidden = false;
+  placeScannerWindow();
+}
+
+function hideScannerWindow() {
+  scannerOverlay.hidden = true;
+  scannerDrag = null;
+}
+
+function closeCamera() {
+  stopCameraTracks();
+  scannerLive = false;
+  cameraSelect.disabled = true;
+  scannerCapture.disabled = true;
+  hideScannerWindow();
+  scannerStart.disabled = false;
+  setStatus(scannerStatus, "");
+}
+
+function layoutViewfinder() {
+  if (!scannerFrame || scannerOverlay.hidden) return;
+  const stageW = scannerStage.clientWidth;
+  const stageH = scannerStage.clientHeight;
+  if (!stageW || !stageH) return;
+
+  const videoW = scannerVideo.videoWidth || stageW;
+  const videoH = scannerVideo.videoHeight || stageH;
+  const scale = Math.min(stageW / videoW, stageH / videoH);
+  const shownW = videoW * scale;
+  const shownH = videoH * scale;
+  const offsetX = (stageW - shownW) / 2;
+  const offsetY = (stageH - shownH) / 2;
+  const cardRatio = 63 / 88;
+  let frameH = shownH * 0.86;
+  let frameW = frameH * cardRatio;
+  if (frameW > shownW * 0.86) {
+    frameW = shownW * 0.86;
+    frameH = frameW / cardRatio;
+  }
+
+  scannerFrame.style.width = `${frameW}px`;
+  scannerFrame.style.height = `${frameH}px`;
+  scannerFrame.style.left = `${offsetX + (shownW - frameW) / 2}px`;
+  scannerFrame.style.top = `${offsetY + (shownH - frameH) / 2}px`;
+}
+
+function captureFrame() {
+  const width = scannerVideo.videoWidth;
+  const height = scannerVideo.videoHeight;
+  if (!width || !height) return Promise.reject(new Error(t("captureFailed")));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  context.drawImage(scannerVideo, 0, 0, width, height);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error(t("captureFailed")));
+          return;
+        }
+        resolve(new File([blob], `scan-${Date.now()}.jpg`, { type: "image/jpeg" }));
+      },
+      "image/jpeg",
+      0.92
+    );
+  });
+}
+
+async function uploadOnePhoto(file) {
+  const body = new FormData();
+  body.append("photos", file);
+  const response = await fetch("/api/cards", {
+    method: "POST",
+    headers: { Accept: "application/x-ndjson" },
+    body,
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(translateServerMessage(data.error) || t("couldNotUpload"));
+  }
+
+  let finished = 0;
+  let streamError = "";
+  await readNdjson(response, (event) => {
+    if (event.type === "card") {
+      if (event.card) upsertCatalogCard(event.card);
+      finished = event.done || finished + 1;
+      return;
+    }
+    if (event.type === "done") {
+      finished = event.done || finished;
+      return;
+    }
+    if (event.type === "error") {
+      streamError = translateServerMessage(event.error) || t("couldNotUpload");
+    }
+  });
+  if (streamError) throw new Error(streamError);
+  return finished || 1;
+}
+
+async function processQueue() {
+  if (queueRunning) return;
+  queueRunning = true;
+  setUploadBusy(true);
+  while (photoQueue.length) {
+    const file = photoQueue.shift();
+    queueCurrentName = file.name || "";
+    updateQueueUi();
+    try {
+      queueSaved += await uploadOnePhoto(file);
+    } catch (err) {
+      queueError = err.message || t("couldNotUpload");
+    }
+    queueDone += 1;
+    updateQueueUi();
+  }
+  queueRunning = false;
+  setUploadBusy(false);
+  if (photoQueue.length) {
+    processQueue();
+    return;
+  }
+  hideUploadProgress();
+  await loadCatalog();
+  if (queueError) {
+    setStatus(uploadStatus, queueError, "err");
+  } else if (queueSaved) {
+    const message = queueSaved === 1 ? t("cardSaved") : t("cardsSaved", { n: queueSaved });
+    setStatus(uploadStatus, message, "ok");
+    if (scannerLive) setStatus(scannerStatus, t("cameraReady"), "ok");
+  }
+  queueDone = 0;
+  queueTotal = 0;
+  queueCurrentName = "";
+}
+
 languageSelect.addEventListener("change", () => {
   currentLanguage = languageSelect.value;
   localStorage.setItem(LANGUAGE_KEY, currentLanguage);
   applyStaticLanguage();
   renderCards(catalogCards);
-  if (uploadProgressState) {
-    showUploadProgress(uploadProgressState.done, uploadProgressState.total, uploadProgressState.name);
-  }
+  if (queueRunning || photoQueue.length) updateQueueUi();
+  else if (scannerLive) setStatus(scannerStatus, t("cameraReady"), "ok");
 });
 
 photoInput.addEventListener("change", () => {
@@ -857,7 +1236,7 @@ dropzone.addEventListener("drop", (event) => {
   photoInput.dispatchEvent(new Event("change"));
 });
 
-uploadForm.addEventListener("submit", async (event) => {
+uploadForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!photoInput.files.length) {
     setStatus(uploadStatus, t("choosePhotosFirst"), "err");
@@ -865,66 +1244,139 @@ uploadForm.addEventListener("submit", async (event) => {
   }
 
   const files = [...photoInput.files];
-  const body = new FormData();
-  for (const file of files) {
-    body.append("photos", file);
+  if (files.length > 100) {
+    setStatus(uploadStatus, t("couldNotUpload"), "err");
+    return;
   }
+  enqueuePhotos(files);
+  photoInput.value = "";
+  setStatus(uploadStatus, files.length === 1 ? t("queuedShot") : t("queuedPhotos", { n: files.length }), "ok");
+});
 
-  uploadButton.disabled = true;
-  photoInput.disabled = true;
-  showUploadProgress(0, files.length, files[0] ? files[0].name : "");
+scannerStart.addEventListener("click", async () => {
+  showScannerWindow();
+  setStatus(scannerStatus, t("openingCamera"));
+  scannerStart.disabled = true;
   try {
-    const response = await fetch("/api/cards", {
-      method: "POST",
-      headers: { Accept: "application/x-ndjson" },
-      body,
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(translateServerMessage(data.error) || t("couldNotUpload"));
-    }
-
-    let finished = 0;
-    let streamError = "";
-    await readNdjson(response, (event) => {
-      if (event.type === "start") {
-        showUploadProgress(0, event.total || files.length, files[0] ? files[0].name : "");
-        return;
-      }
-      if (event.type === "processing") {
-        showUploadProgress(event.done || 0, event.total || files.length, event.name || "");
-        return;
-      }
-      if (event.type === "card") {
-        if (event.card) upsertCatalogCard(event.card);
-        finished = event.done || finished + 1;
-        showUploadProgress(finished, event.total || files.length, event.name || event.originalName || "");
-        return;
-      }
-      if (event.type === "done") {
-        finished = event.done || finished;
-        return;
-      }
-      if (event.type === "error") {
-        streamError = translateServerMessage(event.error) || t("couldNotUpload");
-      }
-    });
-
-    if (streamError) throw new Error(streamError);
-    photoInput.value = "";
-    hideUploadProgress();
-    const n = finished || files.length;
-    setStatus(uploadStatus, n === 1 ? t("cardSaved") : t("cardsSaved", { n }), "ok");
-    await loadCatalog();
+    await openCamera(readSavedCamera());
   } catch (err) {
-    hideUploadProgress();
-    setStatus(uploadStatus, err.message, "err");
-    await loadCatalog();
-  } finally {
-    uploadButton.disabled = false;
-    photoInput.disabled = false;
+    stopCameraTracks();
+    scannerLive = false;
+    cameraSelect.disabled = true;
+    scannerCapture.disabled = true;
+    setStatus(scannerStatus, cameraErrorMessage(err), "err");
+  }
+});
+
+scannerStop.addEventListener("click", () => {
+  closeCamera();
+});
+
+scannerWindowHead.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || event.target.closest("button")) return;
+  const rect = scannerWindow.getBoundingClientRect();
+  scannerDrag = {
+    pointerId: event.pointerId,
+    offsetX: event.clientX - rect.left,
+    offsetY: event.clientY - rect.top,
+  };
+  scannerWindowHead.setPointerCapture(event.pointerId);
+});
+
+scannerWindowHead.addEventListener("pointermove", (event) => {
+  if (!scannerDrag || event.pointerId !== scannerDrag.pointerId) return;
+  const pos = clampScannerWindow(event.clientX - scannerDrag.offsetX, event.clientY - scannerDrag.offsetY);
+  scannerWindow.style.left = `${pos.left}px`;
+  scannerWindow.style.top = `${pos.top}px`;
+});
+
+function endScannerDrag(event) {
+  if (!scannerDrag || event.pointerId !== scannerDrag.pointerId) return;
+  scannerDrag = null;
+}
+
+scannerWindowHead.addEventListener("pointerup", endScannerDrag);
+scannerWindowHead.addEventListener("pointercancel", endScannerDrag);
+
+cameraSelect.addEventListener("change", async () => {
+  if (!scannerLive) return;
+  const deviceId = cameraSelect.value;
+  saveCamera(deviceId);
+  setStatus(scannerStatus, t("openingCamera"));
+  try {
+    await openCamera(deviceId);
+  } catch (err) {
+    stopCameraTracks();
+    scannerLive = false;
+    cameraSelect.disabled = true;
+    scannerCapture.disabled = true;
+    setStatus(scannerStatus, cameraErrorMessage(err), "err");
+  }
+});
+
+async function captureAndUpload() {
+  if (!scannerLive) return;
+  try {
+    const file = await captureFrame();
+    enqueuePhotos([file]);
+    setStatus(scannerStatus, t("queuedShot"), "ok");
+  } catch (err) {
+    setStatus(scannerStatus, err.message || t("captureFailed"), "err");
+  }
+}
+
+function isSpaceKey(event) {
+  return event.code === "Space" || event.key === " " || event.key === "Spacebar";
+}
+
+function spaceTargetUsesKey(target) {
+  if (!target || target === document.body || target === document.documentElement) return false;
+  if (target.isContentEditable) return true;
+  const tag = String(target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button" || tag === "a") return true;
+  const role = String(target.getAttribute("role") || "").toLowerCase();
+  return role === "button" || role === "textbox" || role === "combobox" || role === "listbox" || role === "menuitem";
+}
+
+scannerCapture.addEventListener("click", () => {
+  captureAndUpload();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !scannerOverlay.hidden) {
+    event.preventDefault();
+    closeCamera();
+    return;
+  }
+  if (!isSpaceKey(event) || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!scannerLive) return;
+  if (spaceTargetUsesKey(event.target)) return;
+  event.preventDefault();
+  captureAndUpload();
+});
+
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener("devicechange", () => {
+    if (scannerLive) listCameras().catch(() => {});
+  });
+}
+
+window.addEventListener("pagehide", () => {
+  stopCameraTracks();
+});
+
+scannerVideo.addEventListener("loadedmetadata", layoutViewfinder);
+window.addEventListener("resize", () => {
+  layoutViewfinder();
+  if (!scannerOverlay.hidden) {
+    const rect = scannerWindow.getBoundingClientRect();
+    const pos = clampScannerWindow(rect.left, rect.top);
+    scannerWindow.style.left = `${pos.left}px`;
+    scannerWindow.style.top = `${pos.top}px`;
   }
 });
 
 applyStaticLanguage();
 loadCatalog();
+cameraSelect.disabled = true;
+scannerCapture.disabled = true;
