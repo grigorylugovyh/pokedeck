@@ -138,8 +138,14 @@ async function mergeIdentifiedDuplicate(id) {
 
     const existing = records[existingIndex];
     existing.quantity = parseQuantity((Number(existing.quantity) || 1) + (Number(incoming.quantity) || 1));
-    existing.updatedAt = new Date().toISOString();
+    existing.createdAt = new Date().toISOString();
+    existing.updatedAt = existing.createdAt;
     records.splice(index, 1);
+    const movedIndex = records.findIndex((card) => card.id === existing.id);
+    if (movedIndex !== -1) {
+      records.splice(movedIndex, 1);
+      records.push(existing);
+    }
     writeRecords(records);
     deleteOwnerPhoto(incoming.photo);
     return existing;

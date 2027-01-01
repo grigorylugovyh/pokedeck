@@ -50,7 +50,7 @@
 
         <section class="upload-panel scanner-panel" aria-labelledby="scanner-launch-title">
           <h2 id="scanner-launch-title" data-i18n="scannerTitle">Scan with camera</h2>
-          <p data-i18n="scannerHelp">Choose a camera, align the card in the frame, and capture with the button or Space. The photo is added to the collection immediately.</p>
+          <p data-i18n="scannerHelp">Align the card in the frame. A sharp, complete card is captured automatically, or use the button or Space.</p>
           <div class="upload-actions">
             <button type="button" id="scanner-start" data-i18n="openCamera">Open camera</button>
           </div>
@@ -141,7 +141,7 @@
           <h2 id="scanner-title" data-i18n="scannerTitle">Scan with camera</h2>
           <button type="button" id="scanner-stop" class="secondary" data-i18n="closeCamera">Close</button>
         </div>
-        <p data-i18n="scannerHelp">Choose a camera, align the card in the frame, and capture with the button or Space. The photo is added to the collection immediately.</p>
+        <p data-i18n="scannerHelp">Align the card in the frame. A sharp, complete card is captured automatically, or use the button or Space.</p>
         <div class="scanner-toolbar">
           <label class="camera-control">
             <span data-i18n="camera">Camera</span>
@@ -160,6 +160,8 @@
         </div>
       </div>
     </div>
+
+    <div id="toast-stack" class="toast-stack" aria-live="polite" aria-relevant="additions"></div>
 
     <script src="/app.js"></script>
   </body>

@@ -9,6 +9,7 @@ const countEl = document.getElementById("count");
 const catalogStatus = document.getElementById("catalog-status");
 const cardTemplate = document.getElementById("card-template");
 const languageSelect = document.getElementById("language-select");
+const toastStack = document.getElementById("toast-stack");
 const uploadProgress = document.getElementById("upload-progress");
 const uploadProgressBar = document.getElementById("upload-progress-bar");
 const uploadProgressText = document.getElementById("upload-progress-text");
@@ -33,7 +34,7 @@ const STRINGS = {
     lead: "Scan a card with the camera or upload photos. The name, set, number, and catalog image are filled in automatically, and your photo is kept.",
     language: "Language",
     scannerTitle: "Scan with camera",
-    scannerHelp: "Choose a camera, align the card in the frame, and capture with the button or Space. The photo is added to the collection immediately.",
+    scannerHelp: "Align the card in the frame. A sharp, complete card is captured automatically, or use the button or Space.",
     openCamera: "Open camera",
     closeCamera: "Close",
     camera: "Camera",
@@ -41,6 +42,10 @@ const STRINGS = {
     captureCard: "Capture card",
     openingCamera: "Opening camera…",
     cameraReady: "Camera is ready. Align the card in the frame and capture.",
+    autoNeedCard: "Place a card in the frame.",
+    autoNeedFocus: "Hold still until the card is sharp.",
+    autoNeedFit: "Fit the whole card inside the frame.",
+    autoHold: "Card captured. Remove it before the next scan.",
     cameraClosed: "Camera closed",
     noCamera: "No camera was found",
     cameraDenied: "Camera permission was denied",
@@ -107,6 +112,9 @@ const STRINGS = {
     queueWaiting: "{n} waiting",
     queueProgress: "{done} of {total} done · Processing {name} · {waiting} waiting",
     queuedShot: "Card added to the queue",
+    toastQueued: "Card scanned and added to the queue",
+    toastAdded: "New card recognized and added to the collection",
+    toastAddedCount: "Card recognized and added. The collection now has {n} of {name}",
     queuedPhotos: "{n} photos added to the queue",
     cardSaved: "Card saved",
     cardsSaved: "{n} cards saved",
@@ -130,7 +138,7 @@ const STRINGS = {
     lead: "Отсканируйте карту камерой или загрузите фото. Название, набор, номер и изображение из каталога заполняются автоматически, ваше фото сохраняется.",
     language: "Язык",
     scannerTitle: "Сканирование камерой",
-    scannerHelp: "Выберите камеру, совместите карту с рамкой и снимите кнопкой или пробелом. Фото сразу добавляется в коллекцию.",
+    scannerHelp: "Совместите карту с рамкой. Резкая карта целиком снимается сама, либо кнопкой или пробелом.",
     openCamera: "Открыть камеру",
     closeCamera: "Закрыть",
     camera: "Камера",
@@ -138,6 +146,10 @@ const STRINGS = {
     captureCard: "Снять карту",
     openingCamera: "Открываем камеру…",
     cameraReady: "Камера готова. Совместите карту с рамкой и сделайте снимок.",
+    autoNeedCard: "Положите карту в рамку.",
+    autoNeedFocus: "Держите карту неподвижно, пока она не станет резкой.",
+    autoNeedFit: "Карта должна целиком помещаться в рамку.",
+    autoHold: "Карта снята. Уберите её перед следующим сканом.",
     cameraClosed: "Камера закрыта",
     noCamera: "Камера не найдена",
     cameraDenied: "Доступ к камере запрещён",
@@ -204,6 +216,9 @@ const STRINGS = {
     queueWaiting: "В очереди: {n}",
     queueProgress: "Готово {done} из {total} · Обрабатывается {name} · в очереди {waiting}",
     queuedShot: "Карта добавлена в очередь",
+    toastQueued: "Карта отсканирована и добавлена в очередь",
+    toastAdded: "Новая карта распознана и добавлена в коллекцию",
+    toastAddedCount: "Карта распознана и добавлена. В коллекции теперь {n} шт.: {name}",
     queuedPhotos: "В очередь добавлено фото: {n}",
     cardSaved: "Карта сохранена",
     cardsSaved: "Сохранено карт: {n}",
@@ -227,7 +242,7 @@ const STRINGS = {
     lead: "用摄像头扫描卡牌或上传照片。名称、系列、编号和目录图片会自动填写，你的照片会保留。",
     language: "语言",
     scannerTitle: "摄像头扫描",
-    scannerHelp: "选择摄像头，将卡牌放进取景框，用按钮或空格拍摄。照片会立即加入收藏。",
+    scannerHelp: "将卡牌对准取景框。清晰且完整的卡牌会自动拍摄，也可使用按钮或空格。",
     openCamera: "打开摄像头",
     closeCamera: "关闭",
     camera: "摄像头",
@@ -235,6 +250,10 @@ const STRINGS = {
     captureCard: "拍摄卡牌",
     openingCamera: "正在打开摄像头…",
     cameraReady: "摄像头已就绪。将卡牌对准取景框并拍摄。",
+    autoNeedCard: "请将卡牌放入取景框。",
+    autoNeedFocus: "请保持不动，直到卡牌清晰。",
+    autoNeedFit: "请让整张卡牌都在取景框内。",
+    autoHold: "卡牌已拍摄。请先移开，再扫描下一张。",
     cameraClosed: "摄像头已关闭",
     noCamera: "未找到摄像头",
     cameraDenied: "摄像头权限被拒绝",
@@ -301,6 +320,9 @@ const STRINGS = {
     queueWaiting: "排队 {n}",
     queueProgress: "已完成 {done}/{total} · 正在处理 {name} · 排队 {waiting}",
     queuedShot: "卡牌已加入队列",
+    toastQueued: "卡牌已扫描并加入队列",
+    toastAdded: "新卡牌已识别并加入收藏",
+    toastAddedCount: "卡牌已识别并加入。收藏中现有 {n} 张：{name}",
     queuedPhotos: "已加入队列的照片：{n}",
     cardSaved: "卡牌已保存",
     cardsSaved: "已保存 {n} 张卡牌",
@@ -849,10 +871,15 @@ function upsertCatalogCard(card) {
     catalogCards.unshift(card);
     cardGrid.prepend(createCardNode(card));
   } else {
-    catalogCards[index] = card;
+    catalogCards.splice(index, 1);
+    catalogCards.unshift(card);
     const node = [...cardGrid.querySelectorAll("article.card")].find((item) => item.dataset.id === card.id);
-    if (node) fillCard(node, card);
-    else renderCards(catalogCards);
+    if (node) {
+      fillCard(node, card);
+      cardGrid.prepend(node);
+    } else {
+      renderCards(catalogCards);
+    }
   }
   emptyState.hidden = catalogCards.length > 0;
   updateCount(catalogCards.length);
@@ -934,6 +961,28 @@ function updateQueueUi() {
   }
 }
 
+function showToast(message) {
+  if (!toastStack || !message) return;
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.textContent = message;
+  toastStack.append(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 3200);
+}
+
+function toastRecognizedCard(card, merged) {
+  if (!card || card.matchStatus !== "matched") return;
+  const name = displayName(card) || card.name || "";
+  const quantity = Number(card.quantity) || 1;
+  if (merged || quantity > 1) {
+    showToast(t("toastAddedCount", { n: quantity, name }));
+    return;
+  }
+  showToast(t("toastAdded"));
+}
+
 function enqueuePhotos(files) {
   if (!queueRunning && photoQueue.length === 0) {
     queueDone = 0;
@@ -944,6 +993,7 @@ function enqueuePhotos(files) {
   for (const file of files) {
     photoQueue.push(file);
     queueTotal += 1;
+    showToast(t("toastQueued"));
   }
   updateQueueUi();
   processQueue();
@@ -1042,6 +1092,7 @@ async function openCamera(deviceId) {
   }
   setUploadBusy(uploadBusy);
   setStatus(scannerStatus, t("cameraReady"), "ok");
+  startAutoScan();
 }
 
 let scannerDrag = null;
@@ -1076,6 +1127,7 @@ function hideScannerWindow() {
 }
 
 function closeCamera() {
+  stopAutoScan();
   stopCameraTracks();
   scannerLive = false;
   cameraSelect.disabled = true;
@@ -1110,6 +1162,316 @@ function layoutViewfinder() {
   scannerFrame.style.height = `${frameH}px`;
   scannerFrame.style.left = `${offsetX + (shownW - frameW) / 2}px`;
   scannerFrame.style.top = `${offsetY + (shownH - frameH) / 2}px`;
+}
+
+const AUTO_SAMPLE_MS = 140;
+const AUTO_READY_NEEDED = 7;
+const AUTO_CLEAR_NEEDED = 5;
+let autoScanTimer = 0;
+let autoReadyCount = 0;
+let autoClearCount = 0;
+let autoHoldUntilClear = false;
+let autoCaptureBusy = false;
+let autoCanvas = null;
+
+function viewfinderVideoRect() {
+  const videoW = scannerVideo.videoWidth;
+  const videoH = scannerVideo.videoHeight;
+  if (!videoW || !videoH) return null;
+  const cardRatio = 63 / 88;
+  let frameH = videoH * 0.86;
+  let frameW = frameH * cardRatio;
+  if (frameW > videoW * 0.86) {
+    frameW = videoW * 0.86;
+    frameH = frameW / cardRatio;
+  }
+  return {
+    x: (videoW - frameW) / 2,
+    y: (videoH - frameH) / 2,
+    w: frameW,
+    h: frameH,
+    videoW,
+    videoH,
+  };
+}
+
+function sampleGray(data, width, x, y) {
+  const i = (y * width + x) * 4;
+  return data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+}
+
+function regionStats(data, width, height, left, top, right, bottom) {
+  const x0 = Math.max(1, Math.floor(left));
+  const y0 = Math.max(1, Math.floor(top));
+  const x1 = Math.min(width - 2, Math.ceil(right));
+  const y1 = Math.min(height - 2, Math.ceil(bottom));
+  let sum = 0;
+  let sumSq = 0;
+  let sharpSum = 0;
+  let sharpSq = 0;
+  let count = 0;
+  let sharpCount = 0;
+  for (let y = y0; y <= y1; y += 1) {
+    for (let x = x0; x <= x1; x += 1) {
+      const value = sampleGray(data, width, x, y);
+      sum += value;
+      sumSq += value * value;
+      count += 1;
+      const lap =
+        sampleGray(data, width, x, y - 1) +
+        sampleGray(data, width, x, y + 1) +
+        sampleGray(data, width, x - 1, y) +
+        sampleGray(data, width, x + 1, y) -
+        4 * value;
+      sharpSum += lap;
+      sharpSq += lap * lap;
+      sharpCount += 1;
+    }
+  }
+  if (!count) return { mean: 0, variance: 0, sharpness: 0 };
+  const mean = sum / count;
+  const sharpMean = sharpCount ? sharpSum / sharpCount : 0;
+  return {
+    mean,
+    variance: sumSq / count - mean * mean,
+    sharpness: sharpCount ? sharpSq / sharpCount - sharpMean * sharpMean : 0,
+  };
+}
+
+function sideEdgeEnergy(data, width, height, left, top, right, bottom, side) {
+  let sum = 0;
+  let count = 0;
+  if (side === "top" || side === "bottom") {
+    const y = Math.max(1, Math.min(height - 2, Math.round(side === "top" ? top + 2 : bottom - 2)));
+    for (let x = Math.floor(left) + 2; x <= Math.ceil(right) - 2; x += 1) {
+      sum += Math.abs(sampleGray(data, width, x, y) - sampleGray(data, width, x, y + (side === "top" ? -2 : 2)));
+      count += 1;
+    }
+  } else {
+    const x = Math.max(1, Math.min(width - 2, Math.round(side === "left" ? left + 2 : right - 2)));
+    for (let y = Math.floor(top) + 2; y <= Math.ceil(bottom) - 2; y += 1) {
+      sum += Math.abs(sampleGray(data, width, x, y) - sampleGray(data, width, x + (side === "left" ? -2 : 2), y));
+      count += 1;
+    }
+  }
+  return count ? sum / count : 0;
+}
+
+function frameSkinRatio(data, width, left, top, right, bottom) {
+  let skin = 0;
+  let count = 0;
+  for (let y = Math.floor(top); y <= Math.ceil(bottom); y += 1) {
+    for (let x = Math.floor(left); x <= Math.ceil(right); x += 1) {
+      const i = (y * width + x) * 4;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      if (r > 95 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 15) skin += 1;
+      count += 1;
+    }
+  }
+  return count ? skin / count : 0;
+}
+
+function contentBounds(data, width, height, left, top, right, bottom, background) {
+  let minX = width;
+  let minY = height;
+  let maxX = 0;
+  let maxY = 0;
+  let hits = 0;
+  const x0 = Math.max(1, Math.floor(left));
+  const y0 = Math.max(1, Math.floor(top));
+  const x1 = Math.min(width - 2, Math.ceil(right));
+  const y1 = Math.min(height - 2, Math.ceil(bottom));
+  for (let y = y0; y <= y1; y += 1) {
+    for (let x = x0; x <= x1; x += 1) {
+      const value = sampleGray(data, width, x, y);
+      const contrast =
+        Math.abs(value - sampleGray(data, width, x + 1, y)) +
+        Math.abs(value - sampleGray(data, width, x, y + 1));
+      if (Math.abs(value - background) < 18 && contrast < 16) continue;
+      hits += 1;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (!hits) return null;
+  return { minX, minY, maxX, maxY, hits, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
+function verticalEdgeScore(data, width, x, y0, y1) {
+  let sum = 0;
+  let count = 0;
+  for (let y = y0; y <= y1; y += 1) {
+    sum += Math.abs(sampleGray(data, width, x + 1, y) - sampleGray(data, width, x - 1, y));
+    count += 1;
+  }
+  return count ? sum / count : 0;
+}
+
+function horizontalEdgeScore(data, width, y, x0, x1) {
+  let sum = 0;
+  let count = 0;
+  for (let x = x0; x <= x1; x += 1) {
+    sum += Math.abs(sampleGray(data, width, x, y + 1) - sampleGray(data, width, x, y - 1));
+    count += 1;
+  }
+  return count ? sum / count : 0;
+}
+
+function strongestEdge(scores) {
+  return scores.reduce((best, item) => (item.score > best.score ? item : best), { score: 0, at: 0 });
+}
+
+function analyzeCardFrame() {
+  const rect = viewfinderVideoRect();
+  if (!rect) return { present: false, focused: false, complete: false, ready: false, reason: "autoNeedCard" };
+  if (!autoCanvas) autoCanvas = document.createElement("canvas");
+  const width = 240;
+  const height = Math.max(1, Math.round((rect.videoH / rect.videoW) * width));
+  autoCanvas.width = width;
+  autoCanvas.height = height;
+  const context = autoCanvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(scannerVideo, 0, 0, width, height);
+  const image = context.getImageData(0, 0, width, height);
+  const scaleX = width / rect.videoW;
+  const scaleY = height / rect.videoH;
+  const left = Math.round(rect.x * scaleX);
+  const top = Math.round(rect.y * scaleY);
+  const right = Math.round((rect.x + rect.w) * scaleX);
+  const bottom = Math.round((rect.y + rect.h) * scaleY);
+  const bandTop = top + Math.round((bottom - top) * 0.14);
+  const bandBottom = top + Math.round((bottom - top) * 0.62);
+  const midX = Math.round((left + right) / 2);
+  const leftScores = [];
+  const rightScores = [];
+  for (let x = left + 2; x < midX; x += 1) {
+    leftScores.push({ score: verticalEdgeScore(image.data, width, x, bandTop, bandBottom), at: x });
+  }
+  for (let x = midX; x < right - 2; x += 1) {
+    rightScores.push({ score: verticalEdgeScore(image.data, width, x, bandTop, bandBottom), at: x });
+  }
+  const leftEdge = strongestEdge(leftScores);
+  const rightEdge = strongestEdge(rightScores);
+  const margin = Math.max(4, Math.round((right - left) * 0.12));
+  const baselineScores = leftScores
+    .concat(rightScores)
+    .filter((item) => item.at <= left + margin || item.at >= right - margin)
+    .map((item) => item.score)
+    .sort((a, b) => a - b);
+  const baseline = baselineScores.length ? baselineScores[Math.floor(baselineScores.length / 2)] : 0;
+  const edgeNeed = Math.max(16, baseline * 2.4);
+  const cardLeft = leftEdge.at;
+  const cardRight = rightEdge.at;
+  const topScores = [];
+  const bottomScores = [];
+  const midY = Math.round((top + bottom) / 2);
+  if (cardRight - cardLeft > 12) {
+    for (let y = top + 2; y < top + Math.round((bottom - top) * 0.4); y += 1) {
+      topScores.push({ score: horizontalEdgeScore(image.data, width, y, cardLeft + 3, cardRight - 3), at: y });
+    }
+    for (let y = top + Math.round((bottom - top) * 0.55); y < bottom - 2; y += 1) {
+      bottomScores.push({ score: horizontalEdgeScore(image.data, width, y, cardLeft + 3, cardRight - 3), at: y });
+    }
+  }
+  const topEdge = strongestEdge(topScores);
+  const bottomEdge = strongestEdge(bottomScores);
+  const cardTop = topEdge.at;
+  const cardBottom = bottomEdge.at;
+  const cardW = cardRight - cardLeft;
+  const cardH = cardBottom - cardTop;
+  const aspect = cardH > 0 ? cardW / cardH : 0;
+  const box = regionStats(image.data, width, height, cardLeft + 2, cardTop + 2, cardRight - 2, cardBottom - 2);
+  const skinRatio = frameSkinRatio(image.data, width, left, top, right, bottom);
+  const edgesFound =
+    leftEdge.score >= edgeNeed &&
+    rightEdge.score >= edgeNeed &&
+    topEdge.score >= edgeNeed * 0.75 &&
+    bottomEdge.score >= edgeNeed * 0.7;
+  const cardLike = aspect >= 0.58 && aspect <= 0.86 && cardW >= 28 && cardH >= 40;
+  const faceLike = skinRatio >= 0.48 && !cardLike;
+  const present = edgesFound && cardLike && !faceLike;
+  const focused = box.sharpness >= 28;
+  const complete =
+    present &&
+    cardLeft >= left + 2 &&
+    cardRight <= right - 2 &&
+    cardTop >= top + 2 &&
+    cardBottom <= bottom - 2;
+  const ready = present && focused && complete;
+  let reason = "cameraReady";
+  if (!present) reason = "autoNeedCard";
+  else if (!complete) reason = "autoNeedFit";
+  else if (!focused) reason = "autoNeedFocus";
+  return {
+    present,
+    focused,
+    complete,
+    ready,
+    reason,
+    sharpness: box.sharpness,
+    aspect,
+    skinRatio,
+    edges: [leftEdge.score, rightEdge.score, topEdge.score, bottomEdge.score],
+    box: [cardLeft, cardTop, cardRight, cardBottom],
+  };
+}
+
+function stopAutoScan() {
+  if (autoScanTimer) clearInterval(autoScanTimer);
+  autoScanTimer = 0;
+  autoReadyCount = 0;
+  autoClearCount = 0;
+  autoHoldUntilClear = false;
+  autoCaptureBusy = false;
+  if (scannerFrame) scannerFrame.classList.remove("ready");
+}
+
+function startAutoScan() {
+  stopAutoScan();
+  autoScanTimer = setInterval(tickAutoScan, AUTO_SAMPLE_MS);
+}
+
+async function tickAutoScan() {
+  if (!scannerLive || autoCaptureBusy) return;
+  const analysis = analyzeCardFrame();
+  scannerFrame.classList.toggle("ready", analysis.ready && !autoHoldUntilClear);
+
+  if (autoHoldUntilClear) {
+    if (!analysis.present) {
+      autoClearCount += 1;
+      if (autoClearCount >= AUTO_CLEAR_NEEDED) {
+        autoHoldUntilClear = false;
+        autoClearCount = 0;
+        autoReadyCount = 0;
+      }
+    } else {
+      autoClearCount = 0;
+    }
+    setStatus(scannerStatus, t("autoHold"));
+    return;
+  }
+
+  if (!analysis.ready) {
+    autoReadyCount = 0;
+    setStatus(scannerStatus, t(analysis.reason));
+    return;
+  }
+
+  autoReadyCount += 1;
+  setStatus(scannerStatus, t("cameraReady"), "ok");
+  if (autoReadyCount < AUTO_READY_NEEDED) return;
+  autoCaptureBusy = true;
+  autoReadyCount = 0;
+  try {
+    await captureAndUpload();
+    autoHoldUntilClear = true;
+    autoClearCount = 0;
+  } finally {
+    autoCaptureBusy = false;
+  }
 }
 
 function captureFrame() {
@@ -1153,7 +1515,10 @@ async function uploadOnePhoto(file) {
   let streamError = "";
   await readNdjson(response, (event) => {
     if (event.type === "card") {
-      if (event.card) upsertCatalogCard(event.card);
+      if (event.card) {
+        upsertCatalogCard(event.card);
+        toastRecognizedCard(event.card, Boolean(event.merged));
+      }
       finished = event.done || finished + 1;
       return;
     }
@@ -1260,6 +1625,7 @@ scannerStart.addEventListener("click", async () => {
   try {
     await openCamera(readSavedCamera());
   } catch (err) {
+    stopAutoScan();
     stopCameraTracks();
     scannerLive = false;
     cameraSelect.disabled = true;
@@ -1306,6 +1672,7 @@ cameraSelect.addEventListener("change", async () => {
   try {
     await openCamera(deviceId);
   } catch (err) {
+    stopAutoScan();
     stopCameraTracks();
     scannerLive = false;
     cameraSelect.disabled = true;
@@ -1319,6 +1686,9 @@ async function captureAndUpload() {
   try {
     const file = await captureFrame();
     enqueuePhotos([file]);
+    autoHoldUntilClear = true;
+    autoClearCount = 0;
+    autoReadyCount = 0;
     setStatus(scannerStatus, t("queuedShot"), "ok");
   } catch (err) {
     setStatus(scannerStatus, err.message || t("captureFailed"), "err");
