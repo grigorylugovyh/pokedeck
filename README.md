@@ -1,52 +1,52 @@
 # pokedeck
 
-Личный каталог коллекции Pokémon TCG. Приложение работает локально на этом компьютере. Аккаунтов нет.
+Personal Pokémon TCG collection catalog. The app runs locally on this computer. There are no accounts.
 
-Интерфейс можно переключить на русский, английский или китайский. Выбранный язык запоминается.
+The interface can be switched to Russian, English, or Chinese. The selected language is remembered.
 
-При загрузке фото приложение читает карту и заполняет поля по каталогу CardDex (`zh-cn`). Цена необязательна и не мешает сохранить карту. Её можно узнать отдельно по открытой странице PriceCharting для китайского издания.
+When you upload a photo, the app reads the card and fills fields from the CardDex catalog (`zh-cn`). Price is optional and does not block saving a card. You can look it up separately from the public PriceCharting page for the Chinese printing.
 
-## Запуск
+## Run
 
-Нужны Node.js 18 или новее и Python 3 с RapidOCR и Pillow:
+You need Node.js 18 or newer and Python 3 with RapidOCR and Pillow:
 
 ```bat
 pip install rapidocr-onnxruntime pillow
 npm start
 ```
 
-Можно также выполнить `node server.js`.
+You can also run `node server.js`.
 
-Откройте в браузере [http://127.0.0.1:3851](http://127.0.0.1:3851). Сервер слушает `127.0.0.1` и `::1` на порту 3851.
+Open [http://127.0.0.1:3851](http://127.0.0.1:3851) in the browser. The server listens on `127.0.0.1` and `::1` on port 3851.
 
-Если сервер уже запущен, `npm start` сообщит, что коллекция уже работает. Откройте тот же адрес. Запускать сервер второй раз не нужно.
+If the server is already running, `npm start` says the collection is already running. Open that same address. You do not need to start the server again.
 
-Если RapidOCR недоступен, фото всё равно сохраняются, а поля можно заполнить вручную.
+If RapidOCR is unavailable, photos are still saved and the fields can be filled in by hand.
 
-## Где хранятся данные
+## Where data is stored
 
-После первой загрузки приложение создаёт папку `data/` рядом с проектом:
+After the first upload, the app creates a `data/` folder next to the project:
 
-- `data/photos/` — исходные фото карт
-- `data/catalog-images/` — изображения из CardDex
-- `data/collection.json` — записи коллекции
-- `data/cache/` — локальный кэш ответов CardDex, CardCorpus и машинного перевода
+- `data/photos/` — original card photos
+- `data/catalog-images/` — images from CardDex
+- `data/collection.json` — collection records
+- `data/cache/` — local cache of CardDex, CardCorpus, and machine-translation responses
 
-Эти файлы остаются на диске после перезапуска. Папка `data/` в git не попадает.
+These files stay on disk after a restart. The `data/` folder is not committed to git.
 
-## Что умеет приложение
+## What the app can do
 
-- Загрузить одно или несколько фото. За один раз можно выбрать до 100 файлов. Допустимы JPEG, PNG, WebP, GIF и HEIC, каждый файл до 25 МБ, вся загрузка до 500 МБ
-- Если фото лежит боком или вверх ногами, повернуть его в обычное положение до поиска по каталогу и до сохранения. Уже ровное фото не меняется. Если ориентацию нельзя определить уверенно, фото остаётся как загружено
-- Пока фото добавляются, страница показывает, сколько уже готово из общего числа и какая карта обрабатывается. Карта появляется в каталоге сразу после распознавания и сохранения
-- Если распознанная карта уже есть в коллекции, увеличить количество, а не создавать вторую запись. Совпадение ищется по одному catalog id либо по коду набора и номеру, когда оба известны. Неуверенную загрузку не объединять
-- Автоматически определить карту и сохранить английское имя, китайское имя, код набора, номер и другие поля CardDex
-- Показать имя карты на выбранном языке, если перевод есть. Если у CardDex нет переведённого названия набора, оставить исходное название
-- Сохранить игровые параметры из CardCorpus: HP, тип, стадию, атаки, способности, слабость, сопротивление, стоимость отступления и эволюцию, если источник их даёт
-- Показать текст карты, атаки, способности, текст тренера и имя предыдущей стадии на выбранном языке и оставить исходный китайский текст ниже. Для той же атаки или способности сначала брать английский текст парной карты CardDex, иначе переводить. Русские имена покемонов брать из известных русских видовых названий, когда они известны
-- Скрыть пустые поля карточки
-- Узнать текущую цену распознанной карты и показать цену, валюту, источник и дату только после успешного поиска
-- Показать изображение из каталога и сохранить загруженное владельцем фото
-- Если совпадение неуверенное, оставить карту в коллекции и дать подтвердить или исправить её
-- Заполнить уже загруженные карты тем же способом, не удаляя записи
-- Удалить карту из коллекции вместе с сохранённым фото, после подтверждения
+- Upload one or more photos. You can choose up to 100 files at a time. JPEG, PNG, WebP, GIF, and HEIC are allowed, each file up to 25 MB, and the whole upload up to 500 MB
+- If a photo is sideways or upside down, rotate it upright before catalog search and before the photo is stored. An already upright photo stays unchanged. If the orientation cannot be determined confidently, the photo is left as uploaded
+- While photos are being added, the page shows how many are done out of the total and which card is being processed. A card appears in the catalog as soon as it is identified and saved
+- If a newly identified card is already in the collection, increase its quantity instead of adding a second record. Match on the same catalog id, or the same set code and collector number when both are known. Do not merge an uncertain upload
+- Identify the card automatically and save the English name, Chinese name, set code, number, and other CardDex fields
+- Show the card name in the selected language when a translation exists. If CardDex has no translated set name, keep the original set name
+- Save game parameters from CardCorpus: HP, type, stage, attacks, abilities, weakness, resistance, retreat cost, and evolution, when the source has them
+- Show card text, attacks, abilities, trainer text, and evolves-from names in the selected language, and keep the original Chinese text underneath. Prefer matching CardDex English twin text for the same attack or ability; otherwise translate. Russian Pokémon names use the established Russian species names when those names are known
+- Hide empty card fields
+- Look up the current price of an identified card and show price, currency, source, and date only after a successful lookup
+- Show the catalog image and keep the owner's uploaded photo
+- If a match is uncertain, keep the card in the collection and let you confirm or correct it
+- Fill cards that were already uploaded the same way, without deleting records
+- Delete a card from the collection together with its saved photo, after confirmation
