@@ -176,6 +176,25 @@ function createCatalog(options) {
     requestTimes.push(Date.now());
   }
 
+  function catalogRequestError(response, bodyText) {
+    const dailyRemaining = response.headers.get("X-RateLimit-Daily-Remaining");
+    const daily =
+      response.status === 429 &&
+      (dailyRemaining === "0" || /daily request limit/i.test(String(bodyText || "")));
+    const error = new Error(
+      daily || response.status === 429
+        ? "The request limit has been exceeded"
+        : "The catalog service is unavailable"
+    );
+    error.status = response.status === 429 ? 429 : 502;
+    error.catalog = true;
+    return error;
+  }
+
+  function isCatalogRequestError(err) {
+    return Boolean(err && err.catalog);
+  }
+
   async function apiGet(pathname) {
     const run = apiChain.then(async () => {
       await waitForRateLimit();
@@ -183,20 +202,10 @@ function createCatalog(options) {
         headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
         signal: AbortSignal.timeout(20000),
       });
-      if (response.status === 429) {
-        const retry = Number(response.headers.get("Retry-After") || "60");
-        await new Promise((resolve) => setTimeout(resolve, Math.max(1, retry) * 1000));
-        const retryResponse = await fetch(`${API_BASE}${pathname}`, {
-          headers: { Accept: "application/json", "User-Agent": "pokedeck-local" },
-          signal: AbortSignal.timeout(20000),
-        });
-        if (retryResponse.status === 404) return null;
-        if (!retryResponse.ok) throw new Error(`CardDex returned ${retryResponse.status}`);
-        return retryResponse.json();
-      }
       if (response.status === 404) return null;
       if (!response.ok) {
-        throw new Error(`CardDex returned ${response.status}`);
+        const bodyText = await response.text();
+        throw catalogRequestError(response, bodyText);
       }
       return response.json();
     });
@@ -268,7 +277,7 @@ function createCatalog(options) {
       signal: AbortSignal.timeout(30000),
     });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`CardCorpus returned ${response.status}`);
+    if (!response.ok) throw new Error("The catalog service is unavailable");
     return response.json();
   }
 
@@ -545,7 +554,8 @@ function createCatalog(options) {
       if (!twin || !twin.name) return null;
       if (record.nameEn && twin.name !== record.nameEn) return null;
       return twin;
-    } catch (_err) {
+    } catch (err) {
+      if (isCatalogRequestError(err)) throw err;
       return null;
     }
   }
@@ -1158,7 +1168,7 @@ function createCatalog(options) {
       record,
       "unmatched",
       parsed.names.length || parsed.number
-        ? "The card could not be identified uniquely in CardDex. Check the fields by hand."
+        ? "The card could not be identified uniquely. Check the fields by hand."
         : "The name or number could not be read from the photo.",
       []
     );

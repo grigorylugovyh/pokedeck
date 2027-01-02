@@ -6,6 +6,7 @@ const dropzone = document.getElementById("dropzone");
 const cardGrid = document.getElementById("card-grid");
 const emptyState = document.getElementById("empty-state");
 const countEl = document.getElementById("count");
+const pairCountEl = document.getElementById("pair-count");
 const catalogStatus = document.getElementById("catalog-status");
 const cardTemplate = document.getElementById("card-template");
 const languageSelect = document.getElementById("language-select");
@@ -77,7 +78,7 @@ const STRINGS = {
     addCard: "Add card",
     needSetAndNumber: "Enter the set code and number in set",
     lookingUpCard: "Looking up the card in the catalog…",
-    cardNotFound: "Could not find this card in CardDex",
+    cardNotFound: "Could not find this card in the catalog",
     couldNotAdd: "Could not add the card",
     couldNotLookupCard: "Could not look up the card",
     openPreviousEvolution: "Previous: {name}",
@@ -161,6 +162,8 @@ const STRINGS = {
     photosSelected: "{n} photos selected",
     oneCard: "1 card",
     cardsCount: "{n} cards",
+    onePair: "1 pair",
+    pairsCount: "{n} pairs",
     cardPhoto: "Card photo",
     namedCard: "{name} card",
     uploadedPhoto: "Uploaded card photo",
@@ -168,6 +171,9 @@ const STRINGS = {
     couldNotPrice: "Could not look up the price",
     couldNotConfirm: "Could not confirm the card",
     couldNotDelete: "Could not delete the card",
+    networkError: "Network error. The app could not reach the server.",
+    catalogRefused: "The catalog service is unavailable.",
+    catalogDailyLimit: "The request limit has been exceeded.",
     couldNotOpen: "Could not open the catalog",
     couldNotUpload: "Could not upload the photos",
     couldNotAddCard: "Could not add the card",
@@ -201,7 +207,7 @@ const STRINGS = {
     addCard: "Добавить карту",
     needSetAndNumber: "Укажите код набора и номер в наборе",
     lookingUpCard: "Ищем карту в каталоге…",
-    cardNotFound: "Карта не найдена в каталоге CardDex",
+    cardNotFound: "Карта не найдена в каталоге",
     couldNotAdd: "Не удалось добавить карту",
     couldNotLookupCard: "Не удалось найти карту в каталоге",
     openPreviousEvolution: "Предыдущая: {name}",
@@ -285,6 +291,8 @@ const STRINGS = {
     photosSelected: "Выбрано фото: {n}",
     oneCard: "1 карта",
     cardsCount: "{n} карт",
+    onePair: "1 пара",
+    pairsCount: "{n} пар",
     cardPhoto: "Фото карты",
     namedCard: "Карта {name}",
     uploadedPhoto: "Загруженное фото карты",
@@ -292,6 +300,9 @@ const STRINGS = {
     couldNotPrice: "Не удалось узнать цену",
     couldNotConfirm: "Не удалось подтвердить карту",
     couldNotDelete: "Не удалось удалить карту",
+    networkError: "Ошибка сети. Не удалось связаться с сервером.",
+    catalogRefused: "Сервис каталога недоступен.",
+    catalogDailyLimit: "Превышен лимит запросов.",
     couldNotOpen: "Не удалось открыть каталог",
     couldNotUpload: "Не удалось загрузить фото",
     couldNotAddCard: "Не удалось добавить карту",
@@ -325,7 +336,7 @@ const STRINGS = {
     addCard: "添加卡牌",
     needSetAndNumber: "请填写系列代码和系列内编号",
     lookingUpCard: "正在目录中查找卡牌…",
-    cardNotFound: "在 CardDex 目录中找不到这张卡牌",
+    cardNotFound: "在目录中找不到这张卡牌",
     couldNotAdd: "无法添加卡牌",
     couldNotLookupCard: "无法查找卡牌",
     openPreviousEvolution: "上一阶段：{name}",
@@ -409,6 +420,8 @@ const STRINGS = {
     photosSelected: "已选择 {n} 张照片",
     oneCard: "1 张卡牌",
     cardsCount: "{n} 张卡牌",
+    onePair: "1 组进化",
+    pairsCount: "{n} 组进化",
     cardPhoto: "卡牌照片",
     namedCard: "{name} 卡牌",
     uploadedPhoto: "已上传的卡牌照片",
@@ -416,6 +429,9 @@ const STRINGS = {
     couldNotPrice: "无法查询价格",
     couldNotConfirm: "无法确认卡牌",
     couldNotDelete: "无法删除卡牌",
+    networkError: "网络错误。无法连接到服务器。",
+    catalogRefused: "目录服务不可用。",
+    catalogDailyLimit: "已超出请求次数限制。",
     couldNotOpen: "无法打开目录",
     couldNotUpload: "无法上传照片",
     couldNotAddCard: "无法添加卡牌",
@@ -435,16 +451,23 @@ const SERVER_MESSAGES = {
   "Could not find evolution pairs": "couldNotFindEvolutionPairs",
   "Enter the set code and collector number": "needSetAndNumber",
   "Could not find this card in CardDex": "cardNotFound",
+  "Could not find this card in the catalog": "cardNotFound",
   "Could not add the card": "couldNotAdd",
   "Could not look up the card": "couldNotLookupCard",
   "Card saved. The CardDex match is not confirmed.": "needsConfirmation",
+  "Card saved. The catalog match is not confirmed.": "needsConfirmation",
   "The name was found in the catalog, but the number on the photo did not match.": "needsConfirmation",
   "The catalog name did not match the text on the photo.": "needsConfirmation",
   "Several matching cards were found. Confirm the right one.": "needsConfirmation",
   "The set code and number point to a different card than the name on the photo.": "needsConfirmation",
   "The card could not be identified uniquely in CardDex. Check the fields by hand.": "unmatched",
+  "The card could not be identified uniquely. Check the fields by hand.": "unmatched",
   "The name or number could not be read from the photo.": "unmatched",
   "The entered name did not match the card for this set and number.": "needsConfirmation",
+  "The catalog service refused the request": "catalogRefused",
+  "The catalog service is unavailable": "catalogRefused",
+  "The CardDex daily request limit is exhausted": "catalogDailyLimit",
+  "The request limit has been exceeded": "catalogDailyLimit",
 };
 
 const TERM_MAP = {
@@ -519,6 +542,21 @@ function cardsWord(n) {
   return n === 1 ? t("oneCard") : t("cardsCount", { n });
 }
 
+function pairsWord(n) {
+  if (currentLanguage === "ru") {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return `${n} пара`;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} пары`;
+    return `${n} пар`;
+  }
+  return n === 1 ? t("onePair") : t("pairsCount", { n });
+}
+
+function savedPairCount(cards) {
+  return (cards || []).reduce((total, card) => total + (Array.isArray(card.evolvesFromIds) ? card.evolvesFromIds.length : 0), 0);
+}
+
 function setStatus(el, message, kind) {
   el.textContent = message || "";
   el.classList.toggle("ok", kind === "ok");
@@ -550,6 +588,7 @@ function showUploadProgress(done, total, name) {
 
 function updateCount(n) {
   countEl.textContent = cardsWord(n);
+  if (pairCountEl) pairCountEl.textContent = pairsWord(savedPairCount(catalogCards));
 }
 
 function applyStaticLanguage() {
@@ -942,7 +981,7 @@ function createCardNode(card) {
       setStatus(status, "");
       showToast(t("saved"));
     } catch (err) {
-      setStatus(status, err.message, "err");
+      showRequestError(err, t("couldNotSave"), status);
     }
   });
 
@@ -963,7 +1002,7 @@ function createCardNode(card) {
       if (index !== -1) catalogCards[index] = data.card;
       setStatus(status, t("priceSaved"), "ok");
     } catch (err) {
-      setStatus(status, err.message, "err");
+      showRequestError(err, t("couldNotPrice"), status);
     } finally {
       button.disabled = false;
     }
@@ -981,7 +1020,7 @@ function createCardNode(card) {
         body: JSON.stringify({ catalogId: button.dataset.catalogId }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotConfirm"));
+      if (!response.ok) throw new Error(data.error || t("couldNotConfirm"));
       if (data.card && data.card.id !== card.id) {
         await loadCatalog();
         enqueuePriceCheck(data.card);
@@ -994,7 +1033,7 @@ function createCardNode(card) {
       setStatus(status, t("matchConfirmed"), "ok");
     } catch (err) {
       button.disabled = false;
-      setStatus(status, err.message, "err");
+      showRequestError(err, t("couldNotConfirm"), status);
     }
   });
 
@@ -1024,7 +1063,7 @@ function createCardNode(card) {
       showToast(t("deleted"));
     } catch (err) {
       confirmDelete.disabled = false;
-      setStatus(status, err.message, "err");
+      showRequestError(err, t("couldNotDelete"), status);
     }
   });
 
@@ -1117,7 +1156,7 @@ async function loadCatalog() {
       setStatus(catalogStatus, "");
     }
   } catch (err) {
-    setStatus(catalogStatus, err.message, "err");
+    showRequestError(err, t("couldNotOpen"), catalogStatus);
   }
 }
 
@@ -1193,6 +1232,38 @@ async function processPriceQueue() {
     }
   }
   priceQueueRunning = false;
+}
+
+function isNetworkError(err) {
+  if (!err) return false;
+  if (err.name === "TypeError") return true;
+  return /failed to fetch|networkerror|load failed|network request failed/i.test(String(err.message || ""));
+}
+
+function isCatalogError(err) {
+  const message = String((err && err.message) || "");
+  return (
+    message === t("catalogRefused") ||
+    message === t("catalogDailyLimit") ||
+    message === "The catalog service refused the request" ||
+    message === "The catalog service is unavailable" ||
+    message === "The CardDex daily request limit is exhausted" ||
+    message === "The request limit has been exceeded" ||
+    /^CardDex returned \d+$/i.test(message)
+  );
+}
+
+function requestErrorMessage(err, fallback) {
+  if (isNetworkError(err)) return t("networkError");
+  if (isCatalogError(err)) return translateServerMessage(err.message) || err.message;
+  return (err && err.message) || fallback || "";
+}
+
+function showRequestError(err, fallback, statusEl) {
+  const message = requestErrorMessage(err, fallback);
+  if (statusEl) setStatus(statusEl, message, "err");
+  if (isNetworkError(err) || isCatalogError(err)) showToast(message);
+  return message;
 }
 
 function showToast(message) {
@@ -1770,7 +1841,8 @@ async function processQueue() {
     try {
       queueSaved += await uploadOnePhoto(file);
     } catch (err) {
-      queueError = err.message || t("couldNotUpload");
+      queueError = requestErrorMessage(err, t("couldNotUpload"));
+      if (isNetworkError(err)) showToast(queueError);
     }
     queueDone += 1;
     updateQueueUi();
@@ -1960,11 +2032,12 @@ manualForm.addEventListener("submit", async (event) => {
     if (data.card) {
       upsertCatalogCard(data.card);
       enqueuePriceCheck(data.card);
+      await loadCatalog();
     }
     manualForm.reset();
     closeManualWindow();
   } catch (err) {
-    setStatus(manualStatus, err.message, "err");
+    showRequestError(err, t("couldNotAdd"), manualStatus);
   } finally {
     manualButton.disabled = false;
   }
@@ -1983,7 +2056,7 @@ menuEvolution.addEventListener("click", async () => {
     showToast(t("evolutionPairsFound", { n: pairCount }));
     await loadCatalog();
   } catch (err) {
-    setStatus(catalogStatus, err.message || t("couldNotFindEvolutionPairs"), "err");
+    showRequestError(err, t("couldNotFindEvolutionPairs"), catalogStatus);
   } finally {
     menuEvolution.disabled = false;
   }
@@ -2020,7 +2093,7 @@ menuArchive.addEventListener("click", async () => {
     setStatus(catalogStatus, "");
     showToast(t("catalogArchived"));
   } catch (err) {
-    setStatus(catalogStatus, err.message || t("couldNotArchive"), "err");
+    showRequestError(err, t("couldNotArchive"), catalogStatus);
   } finally {
     menuArchive.disabled = false;
   }

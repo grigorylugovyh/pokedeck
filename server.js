@@ -606,22 +606,31 @@ function emptyCardFields() {
 }
 
 async function identifyCardById(id) {
+  const records = readRecords();
+  const index = records.findIndex((card) => card.id === id);
+  if (index === -1) return null;
+  const card = JSON.parse(JSON.stringify(records[index]));
+  const photoPath = path.join(PHOTOS_DIR, card.photo);
+  try {
+    await catalog.identifyRecord(card, photoPath);
+  } catch (err) {
+    card.matchStatus = "unmatched";
+    card.matchNote = err.message || "Could not identify the card";
+    card.candidates = [];
+    card.updatedAt = new Date().toISOString();
+  }
   return withRecords(async () => {
-    const records = readRecords();
-    const index = records.findIndex((card) => card.id === id);
-    if (index === -1) return null;
-    const card = records[index];
-    const photoPath = path.join(PHOTOS_DIR, card.photo);
-    try {
-      await catalog.identifyRecord(card, photoPath);
-    } catch (err) {
-      card.matchStatus = "unmatched";
-      card.matchNote = err.message || "Could not identify the card";
-      card.candidates = [];
-      card.updatedAt = new Date().toISOString();
-    }
-    records[index] = card;
-    writeRecords(records);
+    const latest = readRecords();
+    const latestIndex = latest.findIndex((item) => item.id === id);
+    if (latestIndex === -1) return null;
+    const current = latest[latestIndex];
+    card.id = current.id;
+    card.photo = current.photo;
+    card.originalName = current.originalName;
+    card.createdAt = current.createdAt;
+    card.quantity = current.quantity;
+    latest[latestIndex] = card;
+    writeRecords(latest);
     return card;
   });
 }
@@ -671,8 +680,12 @@ async function applySavedGameParameters() {
   const records = readRecords();
   for (const card of records) {
     if (card.matchStatus !== "matched" || !card.setCode || !card.collectorNumber) continue;
-    await catalog.applyGameParameters(card);
-    await catalog.applyTranslations(card);
+    try {
+      await catalog.applyGameParameters(card);
+      await catalog.applyTranslations(card);
+    } catch (_err) {
+      // Keep the saved card if CardDex refuses a background refresh.
+    }
   }
   await withRecords(async () => {
     const current = readRecords();
@@ -930,7 +943,7 @@ async function handleCatalogLookup(req, res) {
   try {
     const card = await lookupManualIdentity(setCode, collectorNumber);
     if (card.matchStatus !== "matched") {
-      sendJson(res, 404, { error: "Could not find this card in CardDex" });
+      sendJson(res, 404, { error: "Could not find this card in the catalog" });
       return;
     }
     sendJson(res, 200, { card: publicCard({ ...card, id: "", photo: "" }) });
@@ -958,7 +971,7 @@ async function handleManualAdd(req, res) {
   try {
     const identified = await lookupManualIdentity(setCode, collectorNumber);
     if (identified.matchStatus !== "matched") {
-      sendJson(res, 404, { error: "Could not find this card in CardDex" });
+      sendJson(res, 404, { error: "Could not find this card in the catalog" });
       return;
     }
 
@@ -1008,66 +1021,77 @@ async function handlePatch(req, res, id) {
   }
 
   try {
-    const saved = await withRecords(async () => {
-      const records = readRecords();
-      const index = records.findIndex((item) => item.id === id);
-      if (index === -1) return null;
-      const current = records[index];
-      const submittedName = Object.prototype.hasOwnProperty.call(payload, "name") ? sanitizeText(payload.name, 200) : "";
-      const knownNames = [current.name, current.nameEn, current.nameZh, current.nameRu].filter(Boolean);
-      const identityChanged =
-        (Object.prototype.hasOwnProperty.call(payload, "name") && !knownNames.includes(submittedName)) ||
-        (Object.prototype.hasOwnProperty.call(payload, "setCode") && sanitizeText(payload.setCode, 40) !== (current.setCode || "")) ||
-        (Object.prototype.hasOwnProperty.call(payload, "collectorNumber") &&
-          sanitizeText(payload.collectorNumber, 40) !== (current.collectorNumber || ""));
+    const records = readRecords();
+    const index = records.findIndex((item) => item.id === id);
+    if (index === -1) {
+      sendJson(res, 404, { error: "Card not found" });
+      return;
+    }
+    const current = JSON.parse(JSON.stringify(records[index]));
+    const submittedName = Object.prototype.hasOwnProperty.call(payload, "name") ? sanitizeText(payload.name, 200) : "";
+    const knownNames = [current.name, current.nameEn, current.nameZh, current.nameRu].filter(Boolean);
+    const identityChanged =
+      (Object.prototype.hasOwnProperty.call(payload, "name") && !knownNames.includes(submittedName)) ||
+      (Object.prototype.hasOwnProperty.call(payload, "setCode") && sanitizeText(payload.setCode, 40) !== (current.setCode || "")) ||
+      (Object.prototype.hasOwnProperty.call(payload, "collectorNumber") &&
+        sanitizeText(payload.collectorNumber, 40) !== (current.collectorNumber || ""));
 
-      if (Object.prototype.hasOwnProperty.call(payload, "name") && !knownNames.includes(submittedName)) {
-        current.name = submittedName;
-      }
-      if (Object.prototype.hasOwnProperty.call(payload, "setCode")) current.setCode = sanitizeText(payload.setCode, 40);
-      if (Object.prototype.hasOwnProperty.call(payload, "collectorNumber")) {
-        current.collectorNumber = sanitizeText(payload.collectorNumber, 40);
-      }
-      if (Object.prototype.hasOwnProperty.call(payload, "quantity")) current.quantity = parseQuantity(payload.quantity);
+    if (Object.prototype.hasOwnProperty.call(payload, "name") && !knownNames.includes(submittedName)) {
+      current.name = submittedName;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, "setCode")) current.setCode = sanitizeText(payload.setCode, 40);
+    if (Object.prototype.hasOwnProperty.call(payload, "collectorNumber")) {
+      current.collectorNumber = sanitizeText(payload.collectorNumber, 40);
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, "quantity")) current.quantity = parseQuantity(payload.quantity);
 
-      if (identityChanged) {
-        current.price = "";
-        current.priceCurrency = "";
-        current.priceSource = "";
-        current.priceDate = "";
-        current.priceChecked = "";
-        current.priceUrl = "";
-        current.catalogId = "";
-        current.catalogImage = "";
-        current.nameZh = "";
-        current.nameEn = "";
-        current.setName = "";
-        current.setNameZh = "";
-        current.setNameEn = "";
-        current.hp = "";
-        current.types = "";
-        current.rarity = "";
-        current.artist = "";
-        current.regulationMark = "";
-        current.supertype = "";
-        catalog.clearGameParameters(current);
-        current.candidates = [];
-        try {
-          if (!current.name) current.name = "";
-          await catalog.lookupManual(current);
-          if (current.matchStatus !== "matched") {
-            current.matchStatus = current.setCode && current.collectorNumber ? "unmatched" : current.matchStatus || "unmatched";
-            if (!current.matchNote) current.matchNote = "Card saved. The CardDex match is not confirmed.";
-          }
-        } catch (err) {
-          current.matchStatus = "unmatched";
-          current.matchNote = err.message || "Could not check the card in CardDex";
+    if (identityChanged) {
+      current.price = "";
+      current.priceCurrency = "";
+      current.priceSource = "";
+      current.priceDate = "";
+      current.priceChecked = "";
+      current.priceUrl = "";
+      current.catalogId = "";
+      current.catalogImage = "";
+      current.nameZh = "";
+      current.nameEn = "";
+      current.setName = "";
+      current.setNameZh = "";
+      current.setNameEn = "";
+      current.hp = "";
+      current.types = "";
+      current.rarity = "";
+      current.artist = "";
+      current.regulationMark = "";
+      current.supertype = "";
+      catalog.clearGameParameters(current);
+      current.candidates = [];
+      try {
+        if (!current.name) current.name = "";
+        await catalog.lookupManual(current);
+        if (current.matchStatus !== "matched") {
+          current.matchStatus = current.setCode && current.collectorNumber ? "unmatched" : current.matchStatus || "unmatched";
+          if (!current.matchNote) current.matchNote = "Card saved. The catalog match is not confirmed.";
         }
+      } catch (err) {
+        current.matchStatus = "unmatched";
+        current.matchNote = err.message || "Could not check the card in the catalog";
       }
+    }
 
-      current.updatedAt = new Date().toISOString();
-      records[index] = current;
-      writeRecords(records);
+    current.updatedAt = new Date().toISOString();
+    const saved = await withRecords(async () => {
+      const latest = readRecords();
+      const latestIndex = latest.findIndex((item) => item.id === id);
+      if (latestIndex === -1) return null;
+      const existing = latest[latestIndex];
+      current.id = existing.id;
+      current.photo = existing.photo;
+      current.originalName = existing.originalName;
+      current.createdAt = existing.createdAt;
+      latest[latestIndex] = current;
+      writeRecords(latest);
       return { card: current, shouldMerge: identityChanged && current.matchStatus === "matched" };
     });
 
@@ -1105,14 +1129,28 @@ async function handleConfirm(req, res, id) {
   }
 
   try {
+    const records = readRecords();
+    const index = records.findIndex((item) => item.id === id);
+    if (index === -1) {
+      sendJson(res, 404, { error: "Card not found" });
+      return;
+    }
+    const working = JSON.parse(JSON.stringify(records[index]));
+    await catalog.confirmCandidate(working, catalogId);
     const card = await withRecords(async () => {
-      const records = readRecords();
-      const index = records.findIndex((item) => item.id === id);
-      if (index === -1) return null;
-      await catalog.confirmCandidate(records[index], catalogId);
-      records[index].updatedAt = new Date().toISOString();
-      writeRecords(records);
-      return records[index];
+      const latest = readRecords();
+      const latestIndex = latest.findIndex((item) => item.id === id);
+      if (latestIndex === -1) return null;
+      const current = latest[latestIndex];
+      working.id = current.id;
+      working.photo = current.photo;
+      working.originalName = current.originalName;
+      working.createdAt = current.createdAt;
+      working.quantity = current.quantity;
+      working.updatedAt = new Date().toISOString();
+      latest[latestIndex] = working;
+      writeRecords(latest);
+      return working;
     });
     if (!card) {
       sendJson(res, 404, { error: "Card not found" });
