@@ -17,6 +17,7 @@ const menuButton = document.getElementById("menu-button");
 const menuPanel = document.getElementById("menu-panel");
 const menuUpload = document.getElementById("menu-upload");
 const menuManual = document.getElementById("menu-manual");
+const menuEvolution = document.getElementById("menu-evolution");
 const menuArchive = document.getElementById("menu-archive");
 const manualOverlay = document.getElementById("manual-overlay");
 const manualClose = document.getElementById("manual-close");
@@ -79,6 +80,12 @@ const STRINGS = {
     cardNotFound: "Could not find this card in CardDex",
     couldNotAdd: "Could not add the card",
     couldNotLookupCard: "Could not look up the card",
+    openPreviousEvolution: "Previous: {name}",
+    openNextEvolution: "Next: {name}",
+    findEvolutionPairs: "Find evolution pairs",
+    findingEvolutionPairs: "Looking for evolution pairs…",
+    evolutionPairsFound: "Evolution pairs found: {n}",
+    couldNotFindEvolutionPairs: "Could not find evolution pairs",
     archiveCatalog: "Archive catalog",
     archivingCatalog: "Creating catalog archive…",
     catalogArchived: "Catalog archive downloaded",
@@ -197,6 +204,12 @@ const STRINGS = {
     cardNotFound: "Карта не найдена в каталоге CardDex",
     couldNotAdd: "Не удалось добавить карту",
     couldNotLookupCard: "Не удалось найти карту в каталоге",
+    openPreviousEvolution: "Предыдущая: {name}",
+    openNextEvolution: "Следующая: {name}",
+    findEvolutionPairs: "Найти пары эволюции",
+    findingEvolutionPairs: "Ищем пары эволюции…",
+    evolutionPairsFound: "Найдено пар эволюции: {n}",
+    couldNotFindEvolutionPairs: "Не удалось найти пары эволюции",
     archiveCatalog: "Архив каталога",
     archivingCatalog: "Собираем архив каталога…",
     catalogArchived: "Архив каталога скачан",
@@ -315,6 +328,12 @@ const STRINGS = {
     cardNotFound: "在 CardDex 目录中找不到这张卡牌",
     couldNotAdd: "无法添加卡牌",
     couldNotLookupCard: "无法查找卡牌",
+    openPreviousEvolution: "上一阶段：{name}",
+    openNextEvolution: "下一阶段：{name}",
+    findEvolutionPairs: "查找进化组合",
+    findingEvolutionPairs: "正在查找进化组合…",
+    evolutionPairsFound: "找到进化组合：{n}",
+    couldNotFindEvolutionPairs: "无法查找进化组合",
     archiveCatalog: "归档目录",
     archivingCatalog: "正在创建目录归档…",
     catalogArchived: "目录归档已下载",
@@ -413,6 +432,7 @@ const SERVER_MESSAGES = {
   "Could not open the catalog": "couldNotOpen",
   "Could not upload the photos": "couldNotUpload",
   "Could not create the catalog archive": "couldNotArchive",
+  "Could not find evolution pairs": "couldNotFindEvolutionPairs",
   "Enter the set code and collector number": "needSetAndNumber",
   "Could not find this card in CardDex": "cardNotFound",
   "Could not add the card": "couldNotAdd",
@@ -754,6 +774,60 @@ function fillGameText(article, card) {
   }
 }
 
+function pairedCardName(cardId) {
+  const paired = catalogCards.find((item) => item.id === cardId);
+  return paired ? displayName(paired) || paired.name || "" : "";
+}
+
+function pairLinkIcon(direction) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("d", direction === "previous" ? "M19 12H5M11 6l-6 6 6 6" : "M5 12h14M13 6l6 6-6 6");
+  svg.append(path);
+  return svg;
+}
+
+function createPairLink(cardId, direction, name) {
+  const label = t(direction === "previous" ? "openPreviousEvolution" : "openNextEvolution", { name });
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "icon-button pair-link";
+  button.dataset.cardId = cardId;
+  button.setAttribute("aria-label", label);
+  button.append(pairLinkIcon(direction));
+  const hover = document.createElement("span");
+  hover.className = "icon-label";
+  hover.textContent = label;
+  button.append(hover);
+  return button;
+}
+
+function fillPairLinks(article, card) {
+  const box = article.querySelector(".pair-links");
+  if (!box) return;
+  box.replaceChildren();
+  const previousIds = Array.isArray(card.evolvesFromIds) ? card.evolvesFromIds : [];
+  const nextIds = Array.isArray(card.evolvesToIds) ? card.evolvesToIds : [];
+  for (const cardId of previousIds) {
+    const name = pairedCardName(cardId);
+    if (!name) continue;
+    box.append(createPairLink(cardId, "previous", name));
+  }
+  for (const cardId of nextIds) {
+    const name = pairedCardName(cardId);
+    if (!name) continue;
+    box.append(createPairLink(cardId, "next", name));
+  }
+  box.hidden = box.childElementCount === 0;
+}
+
 function fillCard(article, card) {
   article.dataset.id = card.id;
   const img = article.querySelector(".card-photo");
@@ -779,6 +853,7 @@ function fillCard(article, card) {
   matchStatus.dataset.status = card.matchStatus || "";
   const priceButton = article.querySelector(".lookup-price");
   if (priceButton) priceButton.hidden = card.matchStatus !== "matched";
+  fillPairLinks(article, card);
   if (cardDetailId === card.id) fillCardDetail(card);
 
   const box = article.querySelector(".candidates");
@@ -820,6 +895,13 @@ function createCardNode(card) {
     if (event.target.closest("input, button, label, textarea, select, a, .delete-confirm, .candidates")) return;
     const current = catalogCards.find((item) => item.id === node.dataset.id) || card;
     openCardDetail(current);
+  });
+
+  node.querySelector(".pair-links").addEventListener("click", (event) => {
+    const button = event.target.closest(".pair-link");
+    if (!button) return;
+    const paired = catalogCards.find((item) => item.id === button.dataset.cardId);
+    if (paired) openCardDetail(paired);
   });
 
   form.addEventListener("submit", async (event) => {
@@ -1885,6 +1967,25 @@ manualForm.addEventListener("submit", async (event) => {
     setStatus(manualStatus, err.message, "err");
   } finally {
     manualButton.disabled = false;
+  }
+});
+
+menuEvolution.addEventListener("click", async () => {
+  setMenuOpen(false);
+  setStatus(catalogStatus, t("findingEvolutionPairs"));
+  menuEvolution.disabled = true;
+  try {
+    const response = await fetch("/api/evolution-pairs", { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(translateServerMessage(data.error) || t("couldNotFindEvolutionPairs"));
+    const pairCount = Number(data.pairCount) || 0;
+    setStatus(catalogStatus, "");
+    showToast(t("evolutionPairsFound", { n: pairCount }));
+    await loadCatalog();
+  } catch (err) {
+    setStatus(catalogStatus, err.message || t("couldNotFindEvolutionPairs"), "err");
+  } finally {
+    menuEvolution.disabled = false;
   }
 });
 

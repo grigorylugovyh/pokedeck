@@ -677,8 +677,16 @@ button.candidate {
 .card-toolbar {
   margin-top: auto;
   justify-content: center;
-  gap: 10px;
+  gap: 4px;
   flex-wrap: nowrap;
+}
+
+.pair-links {
+  display: contents;
+}
+
+.pair-links[hidden] {
+  display: none;
 }
 
 .icon-button {
@@ -686,10 +694,10 @@ button.candidate {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border-radius: 13px;
+  border-radius: 9px;
 }
 
 .icon-button[hidden] {
@@ -697,8 +705,8 @@ button.candidate {
 }
 
 .icon-button svg {
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
 }
 
 .icon-label {

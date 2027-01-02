@@ -120,6 +120,63 @@ function sameIdentifiedCard(left, right) {
   return Boolean(leftSet && rightSet && leftNumber && rightNumber && leftSet === rightSet && leftNumber === rightNumber);
 }
 
+function normalizeEvolutionName(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase();
+}
+
+function cardNameKeys(card) {
+  return [card && card.name, card && card.nameZh, card && card.nameEn, card && card.nameRu]
+    .map(normalizeEvolutionName)
+    .filter(Boolean);
+}
+
+function evolvesFromKeys(card) {
+  return [card && card.evolvesFrom, card && card.evolvesFromEn, card && card.evolvesFromRu]
+    .map(normalizeEvolutionName)
+    .filter(Boolean);
+}
+
+function cardEvolvesFrom(evolved, preEvolution) {
+  if (!evolved || !preEvolution || evolved.id === preEvolution.id) return false;
+  const from = new Set(evolvesFromKeys(evolved));
+  if (!from.size) return false;
+  return cardNameKeys(preEvolution).some((name) => from.has(name));
+}
+
+function refreshEvolutionPairs(records) {
+  for (const card of records) {
+    card.evolvesFromIds = [];
+    card.evolvesToIds = [];
+  }
+  let pairCount = 0;
+  for (const evolved of records) {
+    for (const preEvolution of records) {
+      if (!cardEvolvesFrom(evolved, preEvolution)) continue;
+      evolved.evolvesFromIds.push(preEvolution.id);
+      preEvolution.evolvesToIds.push(evolved.id);
+      pairCount += 1;
+    }
+  }
+  return pairCount;
+}
+
+async function saveEvolutionPairs() {
+  return withRecords(async () => {
+    const records = readRecords();
+    const pairCount = refreshEvolutionPairs(records);
+    writeRecords(records);
+    return pairCount;
+  });
+}
+
+async function cardAfterEvolutionPairs(card) {
+  if (!card) return card;
+  await saveEvolutionPairs();
+  return readRecords().find((item) => item.id === card.id) || card;
+}
+
 function deleteOwnerPhoto(filename) {
   if (!isSafePhotoName(filename)) return;
   const photoPath = path.resolve(path.join(PHOTOS_DIR, filename));
@@ -192,6 +249,8 @@ function publicCard(card) {
     evolvesFrom: card.evolvesFrom || "",
     evolvesFromEn: card.evolvesFromEn || "",
     evolvesFromRu: card.evolvesFromRu || "",
+    evolvesFromIds: Array.isArray(card.evolvesFromIds) ? card.evolvesFromIds : [],
+    evolvesToIds: Array.isArray(card.evolvesToIds) ? card.evolvesToIds : [],
     weakness: card.weakness || "",
     resistance: card.resistance || "",
     retreatCost: card.retreatCost || "",
@@ -516,6 +575,8 @@ function emptyCardFields() {
     evolvesFrom: "",
     evolvesFromEn: "",
     evolvesFromRu: "",
+    evolvesFromIds: [],
+    evolvesToIds: [],
     weakness: "",
     resistance: "",
     retreatCost: "",
@@ -785,7 +846,8 @@ async function handleUpload(req, res) {
       recordsStarted = true;
 
       const identified = await identifyCardById(id);
-      const card = identified ? await mergeIdentifiedDuplicate(identified.id) : null;
+      const merged = identified ? await mergeIdentifiedDuplicate(identified.id) : null;
+      const card = merged ? await cardAfterEvolutionPairs(merged) : null;
       if (card) {
         const published = publicCard(card);
         created.push(published);
@@ -918,7 +980,8 @@ async function handleManualAdd(req, res) {
       return card.id;
     });
 
-    const card = await mergeIdentifiedDuplicate(id);
+    const merged = await mergeIdentifiedDuplicate(id);
+    const card = merged ? await cardAfterEvolutionPairs(merged) : null;
     if (!card) {
       sendJson(res, 500, { error: "Could not add the card" });
       return;
@@ -1012,7 +1075,8 @@ async function handlePatch(req, res, id) {
       sendJson(res, 404, { error: "Card not found" });
       return;
     }
-    const card = saved.shouldMerge ? (await mergeIdentifiedDuplicate(saved.card.id)) || saved.card : saved.card;
+    const merged = saved.shouldMerge ? (await mergeIdentifiedDuplicate(saved.card.id)) || saved.card : saved.card;
+    const card = await cardAfterEvolutionPairs(merged);
     sendJson(res, 200, { card: publicCard(card), merged: card.id !== saved.card.id });
   } catch (_err) {
     sendJson(res, 500, { error: "Could not save the card" });
@@ -1055,7 +1119,8 @@ async function handleConfirm(req, res, id) {
       return;
     }
     const merged = await mergeIdentifiedDuplicate(card.id);
-    sendJson(res, 200, { card: publicCard(merged || card) });
+    const saved = await cardAfterEvolutionPairs(merged || card);
+    sendJson(res, 200, { card: publicCard(saved) });
   } catch (err) {
     sendJson(res, err.status || 500, { error: err.message || "Could not confirm the card" });
   }
@@ -1122,6 +1187,15 @@ async function handlePriceLookup(res, id) {
   }
 }
 
+async function handleEvolutionPairs(res) {
+  try {
+    const pairCount = await saveEvolutionPairs();
+    sendJson(res, 200, { pairCount });
+  } catch (_err) {
+    sendJson(res, 500, { error: "Could not find evolution pairs" });
+  }
+}
+
 async function handleDelete(res, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     sendJson(res, 400, { error: "Invalid card id" });
@@ -1137,6 +1211,7 @@ async function handleDelete(res, id) {
     }
 
     const [removed] = records.splice(index, 1);
+    refreshEvolutionPairs(records);
     writeRecords(records);
 
     if (removed && isSafePhotoName(removed.photo)) {
@@ -1179,6 +1254,11 @@ async function handleRequest(req, res) {
 
     if (req.method === "GET" && pathname === "/api/archive") {
       handleArchive(res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/evolution-pairs") {
+      await handleEvolutionPairs(res);
       return;
     }
 
