@@ -38,9 +38,11 @@ const scannerVideo = document.getElementById("scanner-video");
 const scannerFrame = document.getElementById("scanner-frame");
 const scannerCapture = document.getElementById("scanner-capture");
 const scannerStatus = document.getElementById("scanner-status");
-const photoLightbox = document.getElementById("photo-lightbox");
-const photoLightboxImage = photoLightbox.querySelector(".photo-lightbox-image");
-const photoLightboxClose = photoLightbox.querySelector(".photo-lightbox-close");
+const cardDetail = document.getElementById("card-detail");
+const cardDetailWindow = cardDetail.querySelector(".card-detail-window");
+const cardDetailImage = cardDetail.querySelector(".card-detail-image");
+const cardDetailClose = cardDetail.querySelector(".card-detail-close");
+let cardDetailId = "";
 
 const LANGUAGE_KEY = "pokedeck-language";
 const CAMERA_KEY = "pokedeck-camera";
@@ -110,7 +112,7 @@ const STRINGS = {
     priceSource: "Price source",
     priceDate: "Price date",
     lookupPrice: "Look up price",
-    openCardImage: "Open card image",
+    openCardImage: "Open card details",
     save: "Save",
     delete: "Delete",
     deleteConfirm: "Delete this card and its photo from the collection?",
@@ -145,9 +147,6 @@ const STRINGS = {
     queueProgress: "{done} of {total} done · Processing {name} · {waiting} waiting",
     queuedShot: "Card added to the queue",
     toastQueued: "Card scanned and added to the queue",
-    toastAdded: "New card recognized and added to the collection",
-    toastManualAdded: "Card added to the collection",
-    toastAddedCount: "Card recognized and added. The collection now has {n} of {name}",
     queuedPhotos: "{n} photos added to the queue",
     cardSaved: "Card saved",
     cardsSaved: "{n} cards saved",
@@ -231,7 +230,7 @@ const STRINGS = {
     priceSource: "Источник цены",
     priceDate: "Дата цены",
     lookupPrice: "Узнать цену",
-    openCardImage: "Открыть изображение карты",
+    openCardImage: "Открыть карточку",
     save: "Сохранить",
     delete: "Удалить",
     deleteConfirm: "Удалить эту карту и её фото из коллекции?",
@@ -266,9 +265,6 @@ const STRINGS = {
     queueProgress: "Готово {done} из {total} · Обрабатывается {name} · в очереди {waiting}",
     queuedShot: "Карта добавлена в очередь",
     toastQueued: "Карта отсканирована и добавлена в очередь",
-    toastAdded: "Новая карта распознана и добавлена в коллекцию",
-    toastManualAdded: "Карта добавлена в коллекцию",
-    toastAddedCount: "Карта распознана и добавлена. В коллекции теперь {n} шт.: {name}",
     queuedPhotos: "В очередь добавлено фото: {n}",
     cardSaved: "Карта сохранена",
     cardsSaved: "Сохранено карт: {n}",
@@ -352,7 +348,7 @@ const STRINGS = {
     priceSource: "价格来源",
     priceDate: "价格日期",
     lookupPrice: "查询价格",
-    openCardImage: "打开卡牌图片",
+    openCardImage: "打开卡牌详情",
     save: "保存",
     delete: "删除",
     deleteConfirm: "从收藏中删除这张卡及其照片？",
@@ -387,9 +383,6 @@ const STRINGS = {
     queueProgress: "已完成 {done}/{total} · 正在处理 {name} · 排队 {waiting}",
     queuedShot: "卡牌已加入队列",
     toastQueued: "卡牌已扫描并加入队列",
-    toastAdded: "新卡牌已识别并加入收藏",
-    toastManualAdded: "卡牌已加入收藏",
-    toastAddedCount: "卡牌已识别并加入。收藏中现有 {n} 张：{name}",
     queuedPhotos: "已加入队列的照片：{n}",
     cardSaved: "卡牌已保存",
     cardsSaved: "已保存 {n} 张卡牌",
@@ -619,6 +612,9 @@ function appendMainAndOriginal(parent, main, original, className) {
 
 function fillMeta(article, card) {
   for (const field of [
+    "setCode",
+    "collectorNumber",
+    "quantity",
     "setName",
     "setNameZh",
     "hp",
@@ -640,7 +636,7 @@ function fillMeta(article, card) {
     const el = article.querySelector(`[data-field="${field}"]`);
     if (!el) continue;
     const raw = originalText(card[field]);
-    const value = localizedField(card, field);
+    const value = field === "quantity" ? String(card.quantity || 1) : localizedField(card, field);
     el.replaceChildren();
     if (value) {
       const main = document.createElement("span");
@@ -657,7 +653,7 @@ function fillMeta(article, card) {
     if (row && field !== "setNameZh") row.hidden = !value;
   }
   const chineseSet = article.querySelector(".chinese-set");
-  chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
+  if (chineseSet) chineseSet.hidden = !(card.setNameZh && card.setNameEn && card.setNameZh !== card.setNameEn);
   const priceButton = article.querySelector(".lookup-price");
   if (priceButton) priceButton.hidden = card.matchStatus !== "matched";
   fillGameText(article, card);
@@ -686,6 +682,7 @@ function fillGameText(article, card) {
   const abilities = article.querySelector('[data-game="abilities"]');
   const attacks = article.querySelector('[data-game="attacks"]');
   const rules = article.querySelector('[data-game="rules"]');
+  if (!abilities || !attacks || !rules) return;
   const abilityRows = Array.isArray(card.abilities) ? card.abilities : [];
   const attackRows = Array.isArray(card.attacks) ? card.attacks : [];
   let showedMachine = false;
@@ -764,15 +761,6 @@ function fillCard(article, card) {
   const shownName = displayName(card);
   img.alt = shownName ? t("namedCard", { name: shownName }) : t("cardPhoto");
   article.querySelector('[name="name"]').value = shownName;
-  const chineseName = article.querySelector(".chinese-name");
-  if (card.nameZh) {
-    chineseName.hidden = false;
-    chineseName.className = "chinese-name zh-original";
-    chineseName.textContent = card.nameZh;
-  } else {
-    chineseName.hidden = true;
-    chineseName.textContent = "";
-  }
   article.querySelector('[name="setCode"]').value = card.setCode || "";
   article.querySelector('[name="collectorNumber"]').value = card.collectorNumber || "";
   article.querySelector('[name="quantity"]').value = String(card.quantity || 1);
@@ -783,17 +771,15 @@ function fillCard(article, card) {
   article.querySelector(".card-quantity-field").hidden = unmatched;
   article.querySelector('[name="setCode"]').required = unmatched;
   article.querySelector('[name="collectorNumber"]').required = unmatched;
-  if (unmatched) {
-    chineseName.hidden = true;
-    chineseName.textContent = "";
-  }
 
   const matchStatus = article.querySelector(".match-status");
   const matchedLabelHidden = card.matchStatus === "matched";
   matchStatus.hidden = matchedLabelHidden;
   matchStatus.textContent = matchedLabelHidden ? "" : matchLabel(card);
   matchStatus.dataset.status = card.matchStatus || "";
-  fillMeta(article, card);
+  const priceButton = article.querySelector(".lookup-price");
+  if (priceButton) priceButton.hidden = card.matchStatus !== "matched";
+  if (cardDetailId === card.id) fillCardDetail(card);
 
   const box = article.querySelector(".candidates");
   box.replaceChildren();
@@ -817,8 +803,7 @@ function fillCard(article, card) {
   for (const el of article.querySelectorAll("[data-i18n]")) {
     el.textContent = t(el.dataset.i18n);
   }
-  const photoButton = article.querySelector(".card-photo-button");
-  if (photoButton) photoButton.setAttribute("aria-label", t("openCardImage"));
+  article.setAttribute("aria-label", t("openCardImage"));
   for (const button of article.querySelectorAll(".icon-button")) {
     const label = button.querySelector(".icon-label");
     if (label) button.setAttribute("aria-label", label.textContent || t(label.dataset.i18n));
@@ -831,10 +816,10 @@ function createCardNode(card) {
   const form = node.querySelector(".card-fields");
   const status = node.querySelector(".card-status");
 
-  const photoButton = node.querySelector(".card-photo-button");
-  photoButton.addEventListener("click", () => {
-    const img = node.querySelector(".card-photo");
-    openPhotoLightbox(img.src, img.alt);
+  node.addEventListener("click", (event) => {
+    if (event.target.closest("input, button, label, textarea, select, a, .delete-confirm, .candidates")) return;
+    const current = catalogCards.find((item) => item.id === node.dataset.id) || card;
+    openCardDetail(current);
   });
 
   form.addEventListener("submit", async (event) => {
@@ -872,7 +857,8 @@ function createCardNode(card) {
         if (index !== -1) catalogCards[index] = data.card;
         enqueuePriceCheck(data.card);
       }
-      setStatus(status, t("saved"), "ok");
+      setStatus(status, "");
+      showToast(t("saved"));
     } catch (err) {
       setStatus(status, err.message, "err");
     }
@@ -1136,17 +1122,6 @@ function showToast(message) {
   setTimeout(() => {
     toast.remove();
   }, 3200);
-}
-
-function toastRecognizedCard(card, merged) {
-  if (!card || card.matchStatus !== "matched") return;
-  const name = displayName(card) || card.name || "";
-  const quantity = Number(card.quantity) || 1;
-  if (merged || quantity > 1) {
-    showToast(t("toastAddedCount", { n: quantity, name }));
-    return;
-  }
-  showToast(t("toastAdded"));
 }
 
 function enqueuePhotos(files) {
@@ -1685,7 +1660,6 @@ async function uploadOnePhoto(file) {
     if (event.type === "card") {
       if (event.card) {
         upsertCatalogCard(event.card);
-        toastRecognizedCard(event.card, Boolean(event.merged));
         enqueuePriceCheck(event.card);
       }
       finished = event.done || finished + 1;
@@ -1770,25 +1744,53 @@ dropzone.addEventListener("drop", (event) => {
   photoInput.dispatchEvent(new Event("change"));
 });
 
-function openPhotoLightbox(src, alt) {
-  if (!src) return;
-  photoLightboxImage.src = src;
-  photoLightboxImage.alt = alt || t("cardPhoto");
-  photoLightbox.hidden = false;
+function fillCardDetail(card) {
+  if (!card) return;
+  const shownName = displayName(card);
+  cardDetail.dataset.id = card.id;
+  cardDetailImage.src = card.displayImageUrl || card.photoUrl || "";
+  cardDetailImage.alt = shownName ? t("namedCard", { name: shownName }) : t("cardPhoto");
+  cardDetail.querySelector(".card-detail-name").textContent = shownName || t("cardPhoto");
+  const chineseName = cardDetail.querySelector(".chinese-name");
+  if (card.nameZh) {
+    chineseName.hidden = false;
+    chineseName.className = "chinese-name zh-original";
+    chineseName.textContent = card.nameZh;
+  } else {
+    chineseName.hidden = true;
+    chineseName.textContent = "";
+  }
+  const matchStatus = cardDetail.querySelector(".match-status");
+  const matchedLabelHidden = card.matchStatus === "matched";
+  matchStatus.hidden = matchedLabelHidden;
+  matchStatus.textContent = matchedLabelHidden ? "" : matchLabel(card);
+  matchStatus.dataset.status = card.matchStatus || "";
+  fillMeta(cardDetail, card);
+  for (const el of cardDetail.querySelectorAll("[data-i18n]")) {
+    el.textContent = t(el.dataset.i18n);
+  }
 }
 
-function closePhotoLightbox() {
-  photoLightbox.hidden = true;
-  photoLightboxImage.removeAttribute("src");
-  photoLightboxImage.alt = "";
+function openCardDetail(card) {
+  if (!card) return;
+  cardDetailId = card.id;
+  fillCardDetail(card);
+  cardDetail.hidden = false;
 }
 
-photoLightboxClose.addEventListener("click", () => {
-  closePhotoLightbox();
+function closeCardDetail() {
+  cardDetail.hidden = true;
+  cardDetailId = "";
+  cardDetailImage.removeAttribute("src");
+  cardDetailImage.alt = "";
+}
+
+cardDetailClose.addEventListener("click", () => {
+  closeCardDetail();
 });
 
-photoLightbox.addEventListener("click", (event) => {
-  if (event.target === photoLightbox) closePhotoLightbox();
+cardDetail.addEventListener("click", (event) => {
+  if (event.target === cardDetail) closeCardDetail();
 });
 
 function setMenuOpen(open) {
@@ -1876,15 +1878,9 @@ manualForm.addEventListener("submit", async (event) => {
     if (data.card) {
       upsertCatalogCard(data.card);
       enqueuePriceCheck(data.card);
-      if (data.merged) {
-        toastRecognizedCard(data.card, true);
-      } else {
-        showToast(t("toastManualAdded"));
-      }
     }
     manualForm.reset();
     closeManualWindow();
-    setStatus(catalogStatus, t("cardSaved"), "ok");
   } catch (err) {
     setStatus(manualStatus, err.message, "err");
   } finally {
@@ -1920,7 +1916,7 @@ menuArchive.addEventListener("click", async () => {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setStatus(catalogStatus, t("catalogArchived"), "ok");
+    setStatus(catalogStatus, "");
     showToast(t("catalogArchived"));
   } catch (err) {
     setStatus(catalogStatus, err.message || t("couldNotArchive"), "err");
@@ -2034,9 +2030,9 @@ scannerCapture.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !photoLightbox.hidden) {
+  if (event.key === "Escape" && !cardDetail.hidden) {
     event.preventDefault();
-    closePhotoLightbox();
+    closeCardDetail();
     return;
   }
   if (event.key === "Escape" && !menuPanel.hidden) {

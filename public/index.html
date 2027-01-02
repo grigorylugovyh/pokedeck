@@ -31,7 +31,6 @@
             <option value="zh">中文</option>
           </select>
         </label>
-        <p id="count" class="count">0 cards</p>
       </div>
     </header>
 
@@ -39,6 +38,7 @@
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-head">
           <h2 id="catalog-title" data-i18n="catalog">Catalog</h2>
+          <p id="count" class="count">0 cards</p>
           <p id="catalog-status" class="status" role="status"></p>
         </div>
         <p id="empty-state" class="empty" data-i18n="empty">No cards yet. Upload photos to start the catalog.</p>
@@ -48,16 +48,15 @@
 
     <template id="card-template">
       <article class="card">
-        <button type="button" class="card-photo-button">
+        <div class="card-photo-button">
           <img class="card-photo" alt="" />
-        </button>
+        </div>
         <form class="card-fields">
           <p class="match-status"></p>
           <label class="card-name-field">
             <span data-i18n="name">Name</span>
             <input name="name" type="text" maxlength="200" autocomplete="off" />
           </label>
-          <p class="chinese-name" hidden></p>
           <label class="card-set-field">
             <span data-i18n="setCode">Set code</span>
             <input name="setCode" type="text" maxlength="40" autocomplete="off" />
@@ -70,28 +69,6 @@
             <span data-i18n="quantity">Quantity</span>
             <input name="quantity" type="number" min="1" max="9999" step="1" />
           </label>
-          <dl class="card-meta">
-            <div><dt data-i18n="set">Set</dt><dd data-field="setName"></dd></div>
-            <div class="chinese-set" hidden><dt data-i18n="chineseSet">Chinese set name</dt><dd data-field="setNameZh"></dd></div>
-            <div><dt>HP</dt><dd data-field="hp"></dd></div>
-            <div><dt data-i18n="type">Type</dt><dd data-field="types"></dd></div>
-            <div><dt data-i18n="stage">Stage</dt><dd data-field="stage"></dd></div>
-            <div><dt data-i18n="subtype">Subtype</dt><dd data-field="subtype"></dd></div>
-            <div><dt data-i18n="evolvesFrom">Evolves from</dt><dd data-field="evolvesFrom"></dd></div>
-            <div><dt data-i18n="weakness">Weakness</dt><dd data-field="weakness"></dd></div>
-            <div><dt data-i18n="resistance">Resistance</dt><dd data-field="resistance"></dd></div>
-            <div><dt data-i18n="retreat">Retreat</dt><dd data-field="retreatCost"></dd></div>
-            <div><dt data-i18n="rarity">Rarity</dt><dd data-field="rarity"></dd></div>
-            <div><dt data-i18n="artist">Artist</dt><dd data-field="artist"></dd></div>
-            <div><dt data-i18n="regulationMark">Regulation mark</dt><dd data-field="regulationMark"></dd></div>
-            <div hidden><dt data-i18n="price">Price</dt><dd data-field="price"></dd></div>
-            <div hidden><dt data-i18n="currency">Currency</dt><dd data-field="priceCurrency"></dd></div>
-            <div hidden><dt data-i18n="priceSource">Price source</dt><dd data-field="priceSource"></dd></div>
-            <div hidden><dt data-i18n="priceDate">Price date</dt><dd data-field="priceDate"></dd></div>
-          </dl>
-          <div class="game-text" data-game="abilities" hidden></div>
-          <div class="game-text" data-game="attacks" hidden></div>
-          <div class="game-text" data-game="rules" hidden></div>
           <div class="candidates" hidden></div>
           <span class="card-status status"></span>
           <div class="delete-confirm" hidden>
@@ -204,9 +181,41 @@
       <p id="upload-progress-text" class="status" role="status"></p>
     </div>
 
-    <div id="photo-lightbox" class="photo-lightbox" hidden>
-      <button type="button" class="photo-lightbox-close secondary" data-i18n="closeCamera">Close</button>
-      <img class="photo-lightbox-image" alt="" />
+    <div id="card-detail" class="card-detail" hidden>
+      <div class="card-detail-window" role="dialog" aria-modal="true" aria-labelledby="card-detail-title">
+        <button type="button" class="card-detail-close secondary" data-i18n="closeCamera">Close</button>
+        <img class="card-detail-image" alt="" />
+        <div class="card-detail-body">
+          <p class="match-status"></p>
+          <h2 id="card-detail-title" class="card-detail-name"></h2>
+          <p class="chinese-name" hidden></p>
+          <dl class="card-meta">
+            <div><dt data-i18n="setCode">Set code</dt><dd data-field="setCode"></dd></div>
+            <div><dt data-i18n="collectorNumber">Number in set</dt><dd data-field="collectorNumber"></dd></div>
+            <div><dt data-i18n="quantity">Quantity</dt><dd data-field="quantity"></dd></div>
+            <div><dt data-i18n="set">Set</dt><dd data-field="setName"></dd></div>
+            <div class="chinese-set" hidden><dt data-i18n="chineseSet">Chinese set name</dt><dd data-field="setNameZh"></dd></div>
+            <div><dt>HP</dt><dd data-field="hp"></dd></div>
+            <div><dt data-i18n="type">Type</dt><dd data-field="types"></dd></div>
+            <div><dt data-i18n="stage">Stage</dt><dd data-field="stage"></dd></div>
+            <div><dt data-i18n="subtype">Subtype</dt><dd data-field="subtype"></dd></div>
+            <div><dt data-i18n="evolvesFrom">Evolves from</dt><dd data-field="evolvesFrom"></dd></div>
+            <div><dt data-i18n="weakness">Weakness</dt><dd data-field="weakness"></dd></div>
+            <div><dt data-i18n="resistance">Resistance</dt><dd data-field="resistance"></dd></div>
+            <div><dt data-i18n="retreat">Retreat</dt><dd data-field="retreatCost"></dd></div>
+            <div><dt data-i18n="rarity">Rarity</dt><dd data-field="rarity"></dd></div>
+            <div><dt data-i18n="artist">Artist</dt><dd data-field="artist"></dd></div>
+            <div><dt data-i18n="regulationMark">Regulation mark</dt><dd data-field="regulationMark"></dd></div>
+            <div hidden><dt data-i18n="price">Price</dt><dd data-field="price"></dd></div>
+            <div hidden><dt data-i18n="currency">Currency</dt><dd data-field="priceCurrency"></dd></div>
+            <div hidden><dt data-i18n="priceSource">Price source</dt><dd data-field="priceSource"></dd></div>
+            <div hidden><dt data-i18n="priceDate">Price date</dt><dd data-field="priceDate"></dd></div>
+          </dl>
+          <div class="game-text" data-game="abilities" hidden></div>
+          <div class="game-text" data-game="attacks" hidden></div>
+          <div class="game-text" data-game="rules" hidden></div>
+        </div>
+      </div>
     </div>
 
     <div id="toast-stack" class="toast-stack" aria-live="polite" aria-relevant="additions"></div>
